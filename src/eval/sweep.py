@@ -36,12 +36,13 @@ MAX_NDCG_DROP = 0.10  # spec §6: chọn α có % cặp mix được cao nhất 
 MODELS: dict[str, type] = {"itemknn": ItemKNN, "popularity": Popularity}
 
 
-def val_sample(eval_targets: pd.DataFrame, n: int = N_SMOOTH, random_seed: int = RANDOM_SEED) -> pd.DataFrame:
-    """Một mẫu cố định n phiên val của eval_targets (ít hơn n phiên thì lấy hết), theo thứ tự session_id."""
-    val = eval_targets[eval_targets["split"] == VAL].sort_values("session_id")
-    if len(val) > n:
-        val = val.iloc[np.sort(np.random.default_rng(random_seed).choice(len(val), n, replace=False))]
-    return val
+def val_sample(eval_targets: pd.DataFrame, n: int = N_SMOOTH, random_seed: int = RANDOM_SEED, split: str = VAL) -> pd.DataFrame:
+    """Một mẫu cố định n phiên của split (mặc định val; bảng chính #26 dùng test), ít hơn n phiên thì lấy hết,
+    theo thứ tự session_id."""
+    rows = eval_targets[eval_targets["split"] == split].sort_values("session_id")
+    if len(rows) > n:
+        rows = rows.iloc[np.sort(np.random.default_rng(random_seed).choice(len(rows), n, replace=False))]
+    return rows
 
 
 def smoothness_seeds(eval_targets: pd.DataFrame, n: int = N_SMOOTH, random_seed: int = RANDOM_SEED) -> list[list[str]]:
