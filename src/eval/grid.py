@@ -5,7 +5,7 @@
 Lưới: 21 bộ w (bước 0,2, tổng bằng 1) × 11 α cho điểm mix theo luật; 11 α cho điểm mix học nếu có mix_learned.npz.
 Mô hình gu là mô hình app dùng: chọn như export_artifacts (NDCG@10 val cao nhất trong {model}_params.json, hiện là ALS),
 với vector bài và decay đã chọn, nên cấu hình chọn ra khớp với demo.
-Độ chính xác và độ mượt đo trên cùng một mẫu phiên val (val_sample, như đo độ mượt ở #19):
+Độ chính xác và độ mượt đo trên cùng một mẫu phiên val (session_sample, như đo độ mượt ở #19):
 - độ chính xác: ứng viên của seed chấm một lần; mỗi cấu hình chỉ còn phép tính mảng (SeedCandidates);
 - độ mượt: chuỗi tham lam 10 bài; các cấu hình cùng α sinh chung (generate_chains_many) để dùng chung ứng viên gu.
 Chọn theo spec §6 (choose): tỉ lệ cặp mix được cao nhất mà NDCG@10 giảm ≤ 10% so với α = 1.
@@ -27,7 +27,7 @@ from src.data.schema import N_CANDIDATES
 from src.eval.accuracy import MISS, hit_rate, mrr, ndcg
 from src.eval.run import K, Accuracy
 from src.eval.smoothness import smoothness
-from src.eval.sweep import ALPHAS, MAX_NDCG_DROP, N_SMOOTH, RANDOM_SEED, best_row, val_sample
+from src.eval.sweep import ALPHAS, MAX_NDCG_DROP, N_SMOOTH, RANDOM_SEED, best_row, session_sample
 from src.export_artifacts import MIX_LEARNED, MIX_PARAMS, MODELS, MixParams, choose_model, find_file, find_optional_file
 from src.models.base import TasteModel, candidates_for_sessions
 from src.models.popularity import Popularity
@@ -157,7 +157,7 @@ def grid_search(
     Thứ tự dòng: luật theo thứ tự weight_grid rồi α, sau đó mix học theo α (choose hòa thì lấy dòng đứng trước).
     """
     weights = weight_grid() if weights is None else weights
-    sample = val_sample(eval_targets, n_sessions, random_seed)
+    sample = session_sample(eval_targets, n_sessions, random_seed)
     seeds = [list(seed) for seed in sample["seed_track_ids"]]
     rule = RuleMix(tracks)
     cands = SeedCandidates.build(model, sample)

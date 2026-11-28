@@ -64,9 +64,11 @@ Mỗi notebook clone repo từ GitHub và gọi hàm trong `src/`. Từ notebook
 | `11_lastfm_mix` | #57 (mở rộng) | `titeohihi/mixnext-splited`, `mixnext-lastfm` | không đăng Dataset; `out/lastfm_mix/`: bảng E1–E3 cho MPD và last.fm (`summary.csv`, `results.json`) và hình cho báo cáo. Cần **GPU** (học điểm mix hai lần) |
 | `12_learned_vs_rule` | #24 | `titeohihi/mixnext-splited`, `mixnext-mix-learned` | Không đăng Dataset: hình và bảng so sánh điểm mix học với luật cho báo cáo (`out/learned_vs_rule/`) |
 | `13_sweep` | #19 | `titeohihi/mixnext-splited`, `mixnext-candidates` | Không đăng Dataset: `out/sweep_v1.csv` (độ chính xác và độ mượt theo α, α được chọn) và `out/fig_tradeoff_v1.png`; dán CSV vào PR, bảng và hình (vẽ lại bằng `--plot-only`) được commit vào `reports/` |
-| `14_export_artifacts` | #20 | `titeohihi/mixnext-splited`, `mixnext-embeddings`, `mixnext-item2vec`, `mixnext-mix-learned` | Dataset `mixnext-artifacts`: mọi file app đọc (`artifacts/`), tải về và giải nén vào `artifacts/` của repo |
+| `14_export_artifacts` | #20 | `titeohihi/mixnext-splited`, `mixnext-embeddings`, `mixnext-item2vec`, `mixnext-mix-learned`, `mixnext-grid` | Dataset `mixnext-artifacts`: mọi file app đọc (`artifacts/`), tải về và giải nén vào `artifacts/` của repo |
+| `15_grid` | #25 | `titeohihi/mixnext-splited`, `mixnext-embeddings`, `mixnext-item2vec`, `mixnext-mix-learned` | Dataset `mixnext-grid`: `grid.csv` (21 bộ w × 11 α cho mix theo luật, 11 α cho mix học, trên 2.000 phiên val) và `mix_params.json` (cấu hình đã chọn); `grid.csv` được commit vào `reports/` |
+| `16_main_table` | #26 | `titeohihi/mixnext-splited`, `mixnext-embeddings`, `mixnext-item2vec`, `mixnext-grid` | Không đăng Dataset: `main_runs.csv`, `main_table.csv` (bảng kết quả chính trên test, 3 lần chạy) và `fig_tradeoff.png`, commit vào `reports/`. Cần **GPU** |
 
-Bật Internet ở mọi notebook (để clone repo và `pip install`). Chỉ cần CPU, trừ notebook 07 (SASRec) cần GPU. Các Dataset đều để **Private** vì sinh từ MPD.
+Bật Internet ở mọi notebook (để clone repo và `pip install`). Chỉ cần CPU, trừ notebook 07 (SASRec), 11 và 16 cần GPU. Các Dataset đều để **Private** vì sinh từ MPD.
 
 **Bộ phụ last.fm (mở rộng #54–#57):** Music4All-Onion của Moscati, Parada-Cabaleiro, Deldjoo, Zangerle, Schedl (CIKM 2022), Zenodo record 15394646, DOI 10.5281/zenodo.15394646, giấy phép CC BY 4.0. Nhóm chỉ đổi định dạng và chọn cột.
 

@@ -5,7 +5,7 @@ import pytest
 from src.data.fake import FAKE_MODEL, make_fake_dataset
 from src.eval.grid import SeedCandidates, weight_grid
 from src.eval.run import evaluate
-from src.eval.sweep import smoothness_seeds, val_sample
+from src.eval.sweep import session_sample, smoothness_seeds
 from src.models.base import export_candidates
 from src.models.popularity import Popularity
 from src.models.session import SessionVectorTaste
@@ -47,7 +47,7 @@ def test_vectorized_accuracy_matches_reranking_each_session(fake, model, weights
 
 
 def test_accuracy_and_smoothness_use_the_same_val_sample(fake):
-    sample = val_sample(fake.eval_targets, n=15, random_seed=0)
+    sample = session_sample(fake.eval_targets, n=15, random_seed=0)
     assert [list(s) for s in sample["seed_track_ids"]] == smoothness_seeds(fake.eval_targets, 15, 0)
 
 
