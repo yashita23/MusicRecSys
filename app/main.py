@@ -28,8 +28,10 @@ import streamlit as st  # noqa: E402
 from app.charts import camelot_wheel, profile_chart  # noqa: E402
 from app.config import DEFAULT_CONFIG, AppConfig, load_config  # noqa: E402
 from app.player import (  # noqa: E402
-    BASELINE, CHAIN_LENGTH, MIX_LABELS, MIXNEXT, N_CUSTOM_SEED, PLAYLIST_LABELS, Player,
+    BASELINE, CHAIN_LENGTH, MIX_LABELS, MIXNEXT, N_CUSTOM_SEED, PLAYLIST_LABELS, Player, SampleDeck,
 )
+from src.audio.crossfade import HEAD_SECONDS, OVERLAP_SECONDS, TAIL_SECONDS  # noqa: E402
+from src.audio.samples import INDEX_FILE, load_samples  # noqa: E402
 
 BUILD_COMMANDS = (
     "python -m src.export_artifacts --input <thư mục Kaggle đã tải> --out artifacts   # bản thật (#20)\n"
@@ -59,6 +61,20 @@ def load_player(cfg: AppConfig, modified: tuple[int, ...]) -> Player:
     """Đọc lại khi file artifacts đổi (modified: thời điểm sửa của từng file), không cần khởi động lại app."""
     del modified  # chỉ để làm khóa cache; không đặt tên _modified vì Streamlit bỏ tham số có dấu _ khỏi khóa
     return Player.from_dir(cfg.artifacts)
+
+
+@st.cache_resource(max_entries=1)
+def load_samples_cached(folder: str, modified: int) -> "pd.DataFrame":
+    """Bài mẫu thật (#34); đọc lại khi samples.json đổi."""
+    del modified
+    return load_samples(folder)
+
+
+@st.cache_data(max_entries=64)
+def transition_preview(_player: Player, current_id: str, next_id: str, modified: tuple[int, ...]) -> bytes:
+    """WAV nghe thử chuyển bài tổng hợp; nhớ theo cặp bài (và artifacts)."""
+    del modified
+    return _player.transition_audio(current_id, next_id)
 
 
 @st.cache_data(max_entries=32)
@@ -93,6 +109,12 @@ try:
     player = load_player(cfg, modified)
 except ValueError as err:  # artifacts sai định dạng (load_artifacts kiểm tra)
     stop_with_error(f"artifacts/ không đúng định dạng: {err}")
+
+samples_dir = cfg.audio_samples
+samples_index = samples_dir / INDEX_FILE if samples_dir is not None else None
+samples = (load_samples_cached(str(samples_dir), samples_index.stat().st_mtime_ns)
+           if samples_index is not None and samples_index.is_file() else load_samples(None))
+deck = SampleDeck(samples, player.rule_weights)
 
 
 def reset_alpha() -> None:
@@ -170,6 +192,27 @@ with listen:
         st.plotly_chart(camelot_wheel(playing["camelot"]), width="stretch", config={"displayModeBar": False},
                         key="wheel")
         st.caption("Đỏ: tông đang phát · vàng: tông mix được")
+
+    with st.container(border=True):
+        st.markdown("**Nghe thử chuyển bài**")
+        listen_to = st.selectbox("Chuyển sang bài trong hàng đợi", queue["track_id"].tolist(), key="preview_next",
+                                 format_func=lambda t: f"{player.track(t)['track_name']} · {player.track(t)['artist_name']}")
+        st.audio(transition_preview(player, session.current, listen_to, modified), format="audio/wav")
+        st.caption(f"Âm thanh tổng hợp từ BPM, tông và năng lượng của hai bài (dữ liệu không có file nhạc): "
+                   f"{TAIL_SECONDS:.0f} giây cuối bài đang phát nối sang {HEAD_SECONDS:.0f} giây đầu bài kế, "
+                   f"chồng {OVERLAP_SECONDS:.0f} giây. App không tự phát: bấm nút phát để nghe.")
+        if len(deck.ids) >= 2:
+            st.markdown("**Bài mẫu thật (Free Music Archive)**")
+            best_a, best_b = deck.best_pair()  # mở sẵn cặp mix tốt nhất; đổi sang cặp khác để nghe khác biệt
+            left, right = st.columns(2)
+            first = left.selectbox("Bài đang phát", deck.ids, index=deck.ids.index(best_a), format_func=deck.label,
+                                   key="sample_a")
+            second = right.selectbox("Bài kế", deck.ids, index=deck.ids.index(best_b), format_func=deck.label,
+                                     key="sample_b")
+            wav, score, explanation = deck.pair(first, second)
+            st.audio(wav, format="audio/wav")
+            st.caption(f"Điểm mix theo luật {decimal(score)} · {explanation}. BPM và tông của bài mẫu là ước lượng từ audio.")
+            st.caption("Nguồn: " + " · ".join(deck.credit(t) for t in dict.fromkeys([first, second])))
 
     st.subheader("Hàng đợi gợi ý")
     for col, (label, _) in zip(st.columns(WIDTHS), QUEUE_COLUMNS):

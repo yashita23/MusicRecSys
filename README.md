@@ -38,6 +38,7 @@ App Streamlit (Demo v2, #21, #28) chạy trên laptop, không cần mạng, cầ
 - **Tab Nghe:** bài đang phát kèm vòng Camelot tô sáng các tông mix được, hàng đợi top-10 (điểm gu, điểm mix, một dòng giải thích), **tự chọn bài tiếp theo** (app không tự phát), lịch sử, quay lại, bắt đầu lại.
 - **Điểm mix:** chuyển giữa mix theo luật và mix học; α tự về giá trị của từng loại trong `mix_params.json` (do #25 chọn), kéo α để thấy đánh đổi.
 - **Tab So sánh:** playlist baseline (chỉ theo gu) cạnh playlist MixNext, cùng nối tiếp phiên hiện tại 10 bài, kèm tỉ lệ cặp mix được và biểu đồ BPM, năng lượng theo thứ tự bài (Plotly).
+- **Nghe thử chuyển bài (#34):** crossfade 6 giây cuối bài đang phát sang 8 giây đầu một bài trong hàng đợi, bằng âm thanh tổng hợp từ BPM, tông, năng lượng (MPD không có file nhạc); và 8 bài mẫu thật của Free Music Archive (CC BY, CC BY-SA, ghi công trong `app/audio_samples/README.md`) để nghe crossfade giữa hai bài thật kèm điểm mix theo luật. Bài mẫu nằm sẵn trong repo; tạo lại bằng `python -m src.audio.samples --out app/audio_samples` (cần mạng và `pip install soundfile`, chỉ bước này cần, app thì không).
 
 ```bash
 pip install -r app/requirements.txt

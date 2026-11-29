@@ -54,7 +54,7 @@ Hệ thống thử nghiệm là một app chạy không mạng trên laptop, có
 \begin{itemize}
   \item Chỉ số độ mượt dùng chung công thức BPM và tông với điểm mix theo luật, nên so sánh luật với các cấu hình khác có lợi cho luật theo định nghĩa.
   \item Đặc trưng âm thanh lấy từ bộ có sẵn (một BPM, một tông, một mức năng lượng cho cả bài), không tự trích từ audio; đoạn đầu và đoạn cuối bài, nơi thực sự nối, có thể khác giá trị trung bình.
-  \item Chưa có đánh giá của người nghe thật; app chưa phát nhạc.
+  \item Chưa có đánh giá của người nghe thật; app chỉ nghe thử chuyển bài bằng âm thanh tổng hợp hoặc 8 bài mẫu, chưa phát được bài thật của danh mục.
   \item Mức giảm NDCG trên test (10,3\%) vượt nhẹ ngưỡng chọn trên val (8,2\%).
 \end{itemize}
 \paragraph{Hướng phát triển.}
@@ -62,5 +62,5 @@ Hệ thống thử nghiệm là một app chạy không mạng trên laptop, có
   \item \textbf{Đường cong năng lượng cho cả phiên:} không chỉ mượt từng cặp mà sinh chuỗi bám theo hình dạng năng lượng mục tiêu (khởi động, cao trào, hạ nhiệt) cho từng kịch bản như tiệc hay tập gym (\#33).
   \item \textbf{Cá nhân hóa theo người dùng dài hạn:} MPD không có ID người dùng; với lịch sử nghe như last.fm có thể học gu và cả cách nối bài riêng của từng người.
   \item \textbf{Điểm mix học dùng đủ đặc trưng} (danceability, valence, loudness\dots), khi đó không còn so ngang hàng với luật vì luật chỉ dùng BPM, tông, năng lượng (\#35).
-  \item \textbf{Phát âm thanh thật với crossfade} giữa đoạn cuối bài này và đoạn đầu bài kế (\#34), và \textbf{khảo sát người nghe} (\#32).
+  \item \textbf{Phát bài thật của danh mục} với crossfade khớp nhịp (đồng bộ beat, kéo dãn thời gian) thay cho âm thanh tổng hợp hiện tại (\#34 mới làm phần nghe thử), và \textbf{khảo sát người nghe} (\#32).
 \end{itemize}
