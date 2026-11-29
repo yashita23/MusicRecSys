@@ -3,10 +3,26 @@
 \phutrach{A (trình bày phần bài toán, dữ liệu)}
 
 \subsection{Bối cảnh thực tế}
-\canviet{phát nhạc liên tục (tự phát tiếp, nhạc nền quán, tiệc, tập gym): bài kế tiếp hợp gu nhưng lệch nhịp, lệch tông, tụt năng lượng; ví dụ một lần chuyển bài hỏng}
+Rất nhiều lúc nhạc được phát liên tục mà không ai chọn từng bài: tính năng tự phát tiếp của ứng dụng nghe nhạc, nhạc nền ở quán cà phê, một buổi tiệc, một giờ tập gym. Hệ thống chọn bài kế tiếp chủ yếu theo gu của phiên nghe, tức là bài mà những người có cùng lịch sử nghe hay nghe tiếp. Bài như vậy thường đúng gu, nhưng không có gì bảo đảm nó \emph{nối} được với bài đang phát: nhịp có thể chênh hẳn, tông có thể chỏi, năng lượng có thể tụt đột ngột. Người nghe cảm nhận ngay chỗ nối đó, dù không gọi được tên.
+
+Một ví dụ từ dữ liệu của nhóm (playlist test 303869): đang phát \emph{Grenade} của Bruno Mars (110 BPM, tông 7A, năng lượng 0,56). Mô hình gu xếp \emph{When I Was Your Man}, cũng của Bruno Mars, ở điểm gu cao nhất. Bài này hợp gu, nhưng nhịp nhảy từ 110 lên 145 BPM (lệch 32\%, không phải nhịp gấp đôi), tông đổi chéo từ 7A sang 8B, và năng lượng tụt còn một nửa (0,27). Một DJ sẽ không nối hai bài này liền nhau; điểm mix theo luật của cặp này chỉ là 0,14 trên thang 0--1.
+
+DJ giải quyết chuyện này bằng kinh nghiệm: chọn bài kế có BPM gần, tông tương thích trên vòng Camelot, năng lượng liền mạch. MixNext đưa kinh nghiệm đó vào hệ gợi ý, và đo xem muốn chuyển bài mượt hơn thì phải trả bao nhiêu độ chính xác.
 
 \subsection{Phát biểu bài toán}
-\canviet{đầu vào: phiên (seed 5 bài); đầu ra: top-10 bài tiếp theo; hai mục tiêu: đúng gu (bài đích, NDCG@10) và mix mượt (điểm mix, tỉ lệ cặp mix được); $\alpha$ cân giữa hai mục tiêu}
+Đây là bài toán \emph{automatic playlist continuation} (RecSys Challenge 2018 \cite{mpd}) có thêm một mục tiêu thứ hai.
+\begin{itemize}
+  \item \textbf{Đầu vào:} một phiên nghe, tức dãy bài theo thứ tự. Khi đánh giá, phiên là \emph{seed} gồm 5 bài đầu của một playlist; bài cuối seed là bài đang phát. Trong app, seed là 5 bài đầu của một playlist test hoặc 3 bài người dùng tự chọn, và phiên dài thêm mỗi khi người dùng chọn một bài.
+  \item \textbf{Đầu ra:} hàng đợi top-10 bài tiếp theo, không chứa bài nào đã có trong phiên, mỗi bài kèm điểm gu, điểm mix và một dòng giải thích. App chỉ gợi ý: người dùng tự chọn bài tiếp theo trong hàng đợi.
+  \item \textbf{Mục tiêu 1, đúng gu:} bài thứ 6 của playlist (\emph{bài đích}) nằm càng cao trong hàng đợi càng tốt, đo bằng NDCG@10, HitRate@10 và MRR.
+  \item \textbf{Mục tiêu 2, chuyển mượt:} các bài nối nhau mượt theo tiêu chí của DJ, đo trên chuỗi 10 bài sinh liên tiếp bằng \emph{tỉ lệ cặp mix được} (lệch BPM $\le 6\%$ và tông tương thích) cùng lệch BPM, tỉ lệ tông tương thích và chênh năng lượng.
+  \item \textbf{Cân bằng:} hai mục tiêu mâu thuẫn nhau, vì bài đích trong playlist thật hiếm khi là bài nối mượt nhất. Một tham số $\alpha \in [0, 1]$ cân giữa chúng: $\alpha = 1$ chỉ theo điểm gu, $\alpha = 0$ chỉ theo điểm mix. Kết quả chính không phải một con số mà là \emph{đường đánh đổi} giữa độ chính xác và độ mượt khi thay đổi $\alpha$.
+\end{itemize}
 
 \subsection{Đóng góp của nhóm}
-\canviet{tóm tắt 3--4 ý: hệ hai tầng, điểm mix theo luật và học, đường đánh đổi, demo}
+\begin{itemize}
+  \item \textbf{Hệ gợi ý lai hai tầng:} mô hình gu (ALS, item2vec, SASRec, so với hai baseline) sinh 100 ứng viên, bước xếp lại cân điểm gu với điểm mix theo $\alpha$. Hai tầng dùng chung một giao diện, nên mọi mô hình gu và mọi loại điểm mix ghép được với nhau.
+  \item \textbf{Hai cách tính điểm mix:} điểm mix theo luật DJ (BPM, vòng Camelot, năng lượng), và điểm mix học bằng học tương phản (InfoNCE) từ 4,5 triệu cặp bài liền nhau trong playlist thật, không biết gì về luật. So sánh hai điểm trên MPD và trên lịch sử nghe last.fm cho biết dữ liệu ``học lại'' được luật DJ đến đâu.
+  \item \textbf{Đánh giá có kiểm soát:} cùng cách chia tập, cùng seed 5 bài, 3 lần chạy với \texttt{random\_seed} khác nhau; chọn trọng số và $\alpha$ trên val theo một quy tắc viết trước, chấm test một lần. Kết quả gồm bảng chính, đường đánh đổi và ablation từng thành phần của điểm mix.
+  \item \textbf{Hệ thống thử nghiệm:} app Streamlit chạy không mạng trên laptop, có thanh trượt $\alpha$, hàng đợi kèm giải thích, so sánh với baseline, cold-start từ 3 bài, và trình phát Spotify nhúng để nghe từng bài (phần duy nhất cần mạng, tắt được).
+\end{itemize}

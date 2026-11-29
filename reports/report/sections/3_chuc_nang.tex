@@ -8,7 +8,8 @@ MixNext có một app Streamlit dạng trình phát nhạc, chạy trên laptop,
 App cần Python 3.11 trở lên và đọc mọi dữ liệu từ thư mục \texttt{artifacts/}, do notebook 14 trên Kaggle xuất ra (\texttt{python -m src.export\_artifacts}). Thư mục này gồm danh mục 130.729 bài kèm tên bài, nghệ sĩ, BPM, mã Camelot, năng lượng; vector bài của ALS; 100 playlist test mẫu; cấu hình mix do grid search chọn (\texttt{mix\_params.json}); và trọng số numpy của điểm mix học. Tổng dung lượng 145 MB.
 \begin{verbatim}
 pip install -r app/requirements.txt
-streamlit run app/main.py      # ở thư mục gốc, rồi mở http://localhost:8501
+streamlit run app/main.py   # ở thư mục gốc repo
+# rồi mở http://localhost:8501
 \end{verbatim}
 Mọi phép tính lúc chạy chỉ dùng numpy và pandas: vector phiên, top-100 ứng viên, điểm mix theo luật, điểm mix học (hai mạng nhỏ đã xuất trọng số ra numpy) và xếp lại. Trên artifacts thật, mở app lần đầu mất khoảng 2,4 giây (đọc vector); đổi $\alpha$, đổi loại điểm mix, chọn bài hay tìm bài chỉ mất 0,1--0,2 giây.
 
@@ -41,7 +42,7 @@ Kịch bản demo 5 phút dùng trong buổi trình bày ở \texttt{reports/dem
 
 \subsection{Giới hạn của demo}
 \begin{itemize}
-  \item App không phát được bài thật của danh mục MPD (không có file nhạc): nghe thử chuyển bài dùng âm thanh tổng hợp từ đặc trưng, chỉ minh họa nhịp, tông, năng lượng; bài thật chỉ có ở 8 bài mẫu FMA, nằm ngoài danh mục gợi ý. BPM và tông của bài mẫu là ước lượng từ audio, có thể lệch gấp đôi hay một nửa nhịp (luật đã xét trường hợp này).
+  \item Bài thật của danh mục chỉ nghe được qua trình phát Spotify nhúng, nên cần mạng, chưa đăng nhập thì chỉ nghe đoạn khoảng 30 giây, và một số bài cũ của MPD có thể đã bị gỡ khỏi Spotify. App không trộn được âm thanh trong trình phát đó, nên chỗ nối giữa hai bài chỉ nghe được với 8 bài mẫu FMA, nằm ngoài danh mục gợi ý. BPM và tông của bài mẫu là ước lượng từ audio, có thể lệch gấp đôi hay một nửa nhịp (luật đã xét trường hợp này).
   \item Chỉ gợi ý được bài có trong \texttt{artifacts/} (130.729 bài có vector); bài ngoài danh mục không tìm thấy khi tự chọn.
   \item Playlist 303869 trong ảnh được chọn trước vì cả hai loại điểm mix đều hơn baseline rõ. Trung bình trên 100 playlist test, mix theo luật tăng tỉ lệ cặp mix được của 10 bài tiếp theo thêm 15,4 điểm phần trăm, còn mix học chỉ thêm 0,6 điểm.
   \item App chỉ dùng mô hình gu ALS; SASRec chỉ dùng trong đánh giá offline (cần PyTorch).
