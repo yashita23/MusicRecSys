@@ -45,12 +45,14 @@ BEST_TASTE = "als"  # mô hình gu có NDCG@10 val cao nhất (#14–#16); cũng
 
 @dataclasses.dataclass(frozen=True)
 class ConfigSpec:
-    """Một dòng bảng chính: tên, mô hình gu, loại mix (None: chỉ theo gu, α = 1), nhãn trên hình."""
+    """Một dòng bảng: tên, mô hình gu, loại mix (None: chỉ theo gu, α = 1), nhãn trên hình, và trọng số của mix theo
+    luật (None: trọng số #25 đã chọn; ablation #27 đặt trọng số riêng, vẫn giữ α của #25)."""
 
     name: str
     taste: str
     mix: str | None
     label: str
+    weights: MixWeights | None = None
 
 
 # Các dòng của bảng chính theo spec §7, theo thứ tự trong bảng
@@ -66,7 +68,9 @@ SPECS = (
 SPEC_OF = {spec.name: spec for spec in SPECS}
 CONFIGS = tuple(spec.name for spec in SPECS)
 KEYS = ("config", "run")
-DESCRIPTORS = ("alpha", "n_sessions", "n_pairs")  # giống nhau mọi lần chạy: summarize giữ nguyên, không lấy trung bình
+WEIGHT_COLUMNS = ("w_bpm", "w_key", "w_energy")  # trọng số của mix theo luật (trống với dòng không dùng luật)
+# giống nhau mọi lần chạy: summarize giữ nguyên, không lấy trung bình
+DESCRIPTORS = ("alpha", *WEIGHT_COLUMNS, "n_sessions", "n_pairs")
 SETTINGS = "settings"  # cột của main_runs.csv: cài đặt của lần chấm (JSON), để không trộn kết quả khác cài đặt
 RUNS = (0, 1, 2)
 GRID_SOURCE = "grid search #25"  # đầu chuỗi source của mix_params.json do src.eval.grid ghi: "grid search #25: <mô hình>, …"
@@ -220,13 +224,23 @@ class RunModels:
         return self._learned
 
     def config(self, spec: ConfigSpec) -> tuple[TasteModel, MixScorer | None, float]:
-        """(mô hình gu, điểm mix, α) của một dòng bảng chính."""
+        """(mô hình gu, điểm mix, α) của một dòng bảng."""
         taste = self.taste(spec.taste)
         if spec.mix == RULE:
-            return taste, RuleMix(self.inputs.tracks, self.inputs.rule_weights), self.inputs.rule_alpha
+            return taste, RuleMix(self.inputs.tracks, rule_weights(spec, self.inputs)), self.inputs.rule_alpha
         if spec.mix == LEARNED:
             return taste, self.learned_mix(), self.inputs.learned_alpha
         return taste, None, 1.0
+
+
+def rule_weights(spec: ConfigSpec, inputs: Inputs) -> MixWeights:
+    """Trọng số mix theo luật của một dòng: của riêng dòng đó (ablation) hoặc của #25."""
+    return spec.weights if spec.weights is not None else inputs.rule_weights
+
+
+def weight_columns(spec: ConfigSpec, inputs: Inputs) -> dict[str, float | None]:
+    w = rule_weights(spec, inputs) if spec.mix == RULE else None
+    return {col: (None if w is None else getattr(w, col.removeprefix("w_"))) for col in WEIGHT_COLUMNS}
 
 
 def run_settings(inputs: Inputs, n_smooth: int, random_seed: int, training: Training) -> str:
@@ -238,31 +252,32 @@ def run_settings(inputs: Inputs, n_smooth: int, random_seed: int, training: Trai
 
 def score_runs(inputs: Inputs, out_dir: str | Path, runs: Sequence[int] = RUNS, n_smooth: int = N_SMOOTH,
                random_seed: int = RANDOM_SEED, training: Training = Training(),
-               log: Callable[[str], None] = print) -> pd.DataFrame:
-    """Chấm mọi (cấu hình, lần chạy) chưa có trong main_runs.csv, ghi thêm từng dòng ngay khi xong; trả về cả bảng.
-
-    main_runs.csv đã có dòng với cài đặt khác (vd. bản thử nhanh) thì báo lỗi thay vì trộn kết quả.
-    """
+               log: Callable[[str], None] = print, specs: Sequence[ConfigSpec] = SPECS,
+               runs_file: str = RUNS_FILE) -> pd.DataFrame:
+    """Chấm mọi (cấu hình trong specs, lần chạy) chưa có trong runs_file, ghi thêm từng dòng ngay khi xong; trả về cả
+    bảng. runs_file đã có dòng với cài đặt khác (vd. bản thử nhanh) thì báo lỗi thay vì trộn kết quả."""
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    path = out / RUNS_FILE
+    path = out / runs_file
     settings = run_settings(inputs, n_smooth, random_seed, training)
     table = pd.read_csv(path) if path.exists() else pd.DataFrame()
     if len(table) and (SETTINGS not in table or (table[SETTINGS] != settings).any()):
         raise ValueError(f"{path} đã có kết quả với cài đặt khác; dùng thư mục --out khác hoặc xóa file này. "
                          f"Cài đặt lần này: {settings}")
     done = set(zip(table["config"], table["run"].astype(int))) if len(table) else set()
+    rows = table.to_dict("records")
     for run in runs:
         models = RunModels(inputs, run, training, log)
-        for spec in SPECS:
+        for spec in specs:
             if (spec.name, run) in done:
                 continue
             model, mix, alpha = models.config(spec)
             t0 = time.perf_counter()
-            row = {"config": spec.name, "run": run,
+            row = {"config": spec.name, "run": run, **weight_columns(spec, inputs),
                    **evaluate_config(model, inputs.tracks, inputs.eval_targets, mix, alpha, n_smooth, random_seed),
                    SETTINGS: settings}
-            table = pd.concat([table, pd.DataFrame([row])], ignore_index=True) if len(table) else pd.DataFrame([row])
+            rows.append(row)
+            table = pd.DataFrame(rows)
             table.to_csv(path, index=False)
             log(f"lần chạy {run}: {spec.name} NDCG@10 {row['ndcg']:.4f}, tỉ lệ cặp mix được {row['mixable_pct']:.2f}% "
                 f"({time.perf_counter() - t0:.0f} giây)")
