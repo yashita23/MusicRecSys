@@ -13,7 +13,7 @@ src/
 └── eval/        # độ chính xác (accuracy, run), độ mượt (smoothness)
 notebooks/       # chạy trên Kaggle: clone repo rồi gọi hàm trong src/; template.ipynb là notebook mẫu
 tests/           # pytest
-app/             # app Streamlit: main.py (giao diện), player.py (hàng đợi theo α), config.toml (đường dẫn dữ liệu)
+app/             # app Streamlit: main.py (giao diện), player.py (hàng đợi theo α, so sánh, cold-start), charts.py (vòng Camelot, biểu đồ), config.toml (đường dẫn dữ liệu)
 artifacts/       # file cho app, lấy từ Kaggle, không commit
 reports/         # đề xuất đề tài, hình và bảng kết quả
 data/            # dữ liệu ở máy (raw, processed), không commit
@@ -32,7 +32,12 @@ python -m src.data.fake --out data/fake   # dữ liệu giả theo data-contract
 
 ## Chạy app
 
-App Streamlit (Demo v1, #21) chạy trên laptop, không cần mạng, cần Python 3.11+ và không cần torch. App đọc `artifacts/` (#20): chọn một playlist test, xem bài đang phát và hàng đợi top-10 (điểm gu, điểm mix, một dòng giải thích), kéo α, **tự chọn bài tiếp theo** trong hàng đợi (app không tự phát), quay lại hoặc bắt đầu lại.
+App Streamlit (Demo v2, #21, #28) chạy trên laptop, không cần mạng, cần Python 3.11+ và không cần torch. App đọc `artifacts/` (#20):
+
+- **Đầu vào:** một playlist test, hoặc tự chọn 3 bài tìm theo tên bài/nghệ sĩ, không cần gõ dấu (cold-start).
+- **Tab Nghe:** bài đang phát kèm vòng Camelot tô sáng các tông mix được, hàng đợi top-10 (điểm gu, điểm mix, một dòng giải thích), **tự chọn bài tiếp theo** (app không tự phát), lịch sử, quay lại, bắt đầu lại.
+- **Điểm mix:** chuyển giữa mix theo luật và mix học; α tự về giá trị của từng loại trong `mix_params.json` (do #25 chọn), kéo α để thấy đánh đổi.
+- **Tab So sánh:** playlist baseline (chỉ theo gu) cạnh playlist MixNext, cùng nối tiếp phiên hiện tại 10 bài, kèm tỉ lệ cặp mix được và biểu đồ BPM, năng lượng theo thứ tự bài (Plotly).
 
 ```bash
 pip install -r app/requirements.txt

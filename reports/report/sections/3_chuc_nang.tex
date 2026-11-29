@@ -5,15 +5,23 @@
 \subsection{Cài đặt và chạy}
 \canviet{C: cài app/requirements.txt, tạo artifacts/ (python -m src.export\_artifacts), streamlit run app/main.py; app chạy offline, không cần torch}
 
-\subsection{Màn hình chính}
-\hinh{img/app_main.png}{Màn hình chính: bài đang phát, hàng đợi top-10 kèm giải thích, thanh trượt $\alpha$.}{\#29}
+\subsection{Màn hình}
+% Ảnh chụp theo kịch bản reports/demo_script.md (#28); chép vào reports/report/img/ đúng tên file dưới đây.
+\hinh{img/app_listen.png}{Tab Nghe (playlist test 303869): bài đang phát, vòng Camelot tô tông đang phát và các tông mix được, hàng đợi top-10 kèm điểm gu, điểm mix, điểm cuối và dòng giải thích; thanh bên chọn đầu vào, loại điểm mix và $\alpha$.}{\#28}
 \canviet{C: mô tả từng vùng của màn hình}
+
+\hinh{img/app_compare.png}{Tab So sánh: playlist baseline (chỉ theo gu, $\alpha = 1$) cạnh playlist MixNext ($\alpha = 0{,}6$, mix theo luật), tỉ lệ cặp mix được và biểu đồ BPM, năng lượng theo thứ tự bài.}{\#28}
+
+\hinh{img/app_learned.png}{Tab So sánh khi chuyển sang mix học: $\alpha$ tự về giá trị của mix học trong \texttt{mix\_params.json} ($0{,}2$).}{\#28}
+
+\hinh{img/app_coldstart.png}{Cold-start: tự chọn 3 bài tìm theo tên (Get Lucky, One More Time, Instant Crush của Daft Punk), mix học ($\alpha = 0{,}2$); hàng đợi gợi ý cho phiên mới vẫn đúng gu (Lose Yourself to Dance, cùng tông 3A).}{\#28}
 
 \subsection{Các bước dùng}
 \begin{enumerate}
-  \item \canviet{chọn playlist test ở thanh bên}
-  \item \canviet{kéo $\alpha$ để đổi giữa đúng gu và mix mượt}
+  \item \canviet{chọn đầu vào ở thanh bên: một playlist test, hoặc tự chọn 3 bài tìm theo tên (không cần dấu)}
+  \item \canviet{chọn loại điểm mix (theo luật hoặc học) và kéo $\alpha$ để đổi giữa đúng gu và mix mượt}
   \item \canviet{bấm Chọn một bài trong hàng đợi; xem lịch sử phiên; Quay lại, Bắt đầu lại}
+  \item \canviet{mở tab So sánh: baseline cạnh MixNext, biểu đồ BPM và năng lượng}
 \end{enumerate}
 
 \subsection{Giới hạn của demo}
