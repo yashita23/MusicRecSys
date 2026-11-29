@@ -7,3 +7,5 @@
 
 [data]
 artifacts = "../artifacts"
+# Bài mẫu thật cho "Nghe thử chuyển bài" (#34), không bắt buộc. Tạo bằng: python -m src.audio.samples --out app/audio_samples
+audio_samples = "audio_samples"

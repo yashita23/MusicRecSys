@@ -8,38 +8,122 @@
 \subsection{Dữ liệu và chia tập}
 \canviet{A: MPD (bản sao Kaggle) ghép bộ đặc trưng âm thanh, quy tắc lọc, độ phủ (ADR 0001); chia train/val/test theo playlist; seed 5 bài, bài đích là bài thứ 6 (ADR 0003); bộ phụ last.fm và Music4All-Onion}
 
-\subsection{Điểm mix}
+\subsection{Điểm mix}\label{sec:mix}
 \subsubsection{Điểm mix theo luật}
 \canviet{A: công thức lệch BPM (xét ×2, ×½), vòng Camelot, chênh năng lượng, trọng số w}
 \subsubsection{Điểm mix học}
 \canviet{A: hai bộ mã hóa f\_out, f\_in, hàm mất mát InfoNCE, cặp bài liền nhau làm mẫu dương}
 
-\subsection{Baseline và mô hình gu}
-\canviet{B: baseline Popularity, item-kNN liền kề; mô hình gu ALS, item2vec, SASRec; vector phiên có decay; siêu tham số chọn trên val}
+\subsection{Baseline và mô hình gu}\label{sec:taste}
+Mọi mô hình học trên các phiên train và trả về 100 ứng viên kèm điểm gu, không bao giờ gợi ý lại một bài đã có trong phiên. Hai baseline và ba mô hình gu dùng chung giao diện đó (\texttt{src/models/}).
 
-\subsection{\texorpdfstring{Xếp lại theo $\alpha$ và sinh tham lam}{Xếp lại theo α và sinh tham lam}}
-\canviet{C: chuẩn hóa min-max điểm gu, điểm cuối, dòng giải thích; sinh tham lam 10 bài để đo độ mượt}
+\paragraph{Baseline.} \emph{Popularity} xếp bài theo số lượt trong train. \emph{Item-kNN liền kề} lấy ứng viên theo ba tầng, tầng trước hết chỗ mới sang tầng sau: (1) những bài hay đứng ngay sau bài cuối của phiên trong các playlist train, đếm cặp có hướng $a \to b$; (2) bài đồng xuất hiện với các bài của phiên; (3) Popularity. Điểm gu được dời theo tầng (tầng 1 trong $(2, 3]$, tầng 2 trong $(1, 2]$, tầng 3 trong $(0, 1]$) để một ứng viên tầng dưới không bao giờ vượt tầng trên.
 
-\subsection{Cách đánh giá}
-\canviet{B: HitRate@10, NDCG@10, MRR; độ mượt (tỉ lệ cặp mix được, lệch BPM, tông tương thích, chênh năng lượng); 3 lần chạy, trung bình ± độ lệch chuẩn; quy tắc chọn $\alpha$ (NDCG@10 giảm $\le 10\%$)}
+\paragraph{Vector phiên.} ALS và item2vec học một vector $\mathbf{e}_t$ cho mỗi bài; một phiên $t_1, \dots, t_n$ được biểu diễn bằng
+\[
+  \mathbf{v} = \sum_{i=1}^{n} \delta^{\,n-i}\, \mathbf{e}_{t_i}, \qquad \text{điểm gu}(b) = \mathbf{v}^\top \mathbf{e}_b,
+\]
+với $\delta \in \{0{,}5;\ 0{,}7;\ 0{,}9;\ 1\}$ chọn trên val, nên bài càng gần cuối phiên càng nặng. Bài không có vector (không xuất hiện trong train) không đóng góp nhưng vẫn giữ vị trí; phiên không bài nào có vector thì lấy ứng viên từ Popularity. Cách tính này chỉ cần numpy, nên app (mục~\ref{sec:app}) tính lại được mà không cần thư viện huấn luyện.
 
-\subsection{Kết quả}
-\canviet{B: bảng kết quả chính trên test (\#26), ablation (\#27); bảng dưới là số val (dùng chọn siêu tham số), thay bằng số test khi có \#26}
+\paragraph{ALS.} \cite{als} (thư viện implicit) phân rã ma trận playlist $\times$ bài của train. Lưới chọn trên val: số nhân tố $\{128, 256\}$ $\times$ hệ số điều chuẩn $\{0{,}1;\ 1;\ 10\}$ $\times$ $\delta$; tốt nhất là 256 nhân tố, điều chuẩn 1, $\delta = 0{,}5$.
+
+\paragraph{item2vec.} \cite{item2vec} (gensim) học Word2Vec skip-gram trên chuỗi bài của từng playlist train. Theo \cite{w2vrec}, ngoài cửa sổ và số chiều nhóm thử cả số epoch và số mũ lấy mẫu âm; tốt nhất là cửa sổ 3, 128 chiều, 20 epoch, số mũ $-0{,}5$ (ưu tiên bài ít phổ biến làm mẫu âm), $\delta = 0{,}5$.
+
+\paragraph{SASRec.} \cite{sasrec} chuyển từ mã SASRec.pytorch (mục~\ref{sec:reuse}): 2 khối self-attention, 2 head, 128 chiều, dropout 0,2, độ dài tối đa 50. Thay hàm mất mát BCE một mẫu âm của bản gốc bằng cross-entropy với 256 mẫu âm dùng chung trong batch \cite{sasrec_ce}. Chuỗi được đệm bên phải để 5 bài seed nằm ở vị trí 1--5, giống hệt các cửa sổ lúc học (mục~\ref{sec:hard}). Dừng sớm khi NDCG@10 trên 2.000 phiên val không tăng sau 10 epoch, tối đa 40 phút GPU; lần chạy chính dừng ở epoch 138, giữ trạng thái epoch 128.
 
 \begin{table}[htbp]\centering
-\caption{NDCG@10 trên val của baseline và mô hình gu ($\alpha = 1$, chưa xếp lại).}
-\begin{tabular}{lr}
+\caption{Độ chính xác trên toàn bộ val của cấu hình đã chọn cho từng mô hình ($\alpha = 1$, chưa xếp lại), lần chạy 0. Số của SASRec hơi lạc quan vì 2.000 phiên val dùng để dừng sớm nằm trong tập chấm.}
+\label{tab:val}
+\begin{tabular}{lrrr}
 \toprule
-Mô hình & NDCG@10 \\
+Mô hình & HitRate@10 & NDCG@10 & MRR \\
 \midrule
-Popularity & 0,0040 \\
-item-kNN liền kề & 0,1297 \\
-ALS & 0,0967 \\
-item2vec & 0,0672 \\
-SASRec & 0,0809 \\
+Popularity (baseline) & 0,0089 & 0,0040 & 0,0037 \\
+item-kNN liền kề (baseline) & 0,1921 & \textbf{0,1297} & 0,1165 \\
+ALS & 0,1709 & 0,0967 & 0,0829 \\
+item2vec & 0,1242 & 0,0672 & 0,0567 \\
+SASRec & 0,1510 & 0,0809 & 0,0695 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\hinh{img/fig_tradeoff_v1.png}{Đường đánh đổi giữa NDCG@10 và tỉ lệ cặp mix được khi quét $\alpha$ (bản đầu, \#19).}{\#19}
-\canviet{B: thay bằng đường đánh đổi bản cuối và bàn về điểm chọn $\alpha$}
+Trên val (Bảng~\ref{tab:val}), baseline item-kNN liền kề cao nhất: với seed chỉ 5 bài, quan hệ trực tiếp ``bài cuối $\to$ bài kế'' đã thấy ở train là tín hiệu mạnh nhất. Trong các mô hình gu, ALS tốt nhất, nên ALS là \emph{mô hình gu tốt nhất} dùng cho tầng 1 khi xếp lại (mục~\ref{sec:rerank}--\ref{sec:results}) và trong app.
+
+\subsection{\texorpdfstring{Xếp lại theo $\alpha$ và sinh tham lam}{Xếp lại theo α và sinh tham lam}}\label{sec:rerank}
+\paragraph{Điểm cuối.} Với 100 ứng viên $b_1, \dots, b_{100}$ của một phiên có bài đang phát $a$ (bài cuối phiên), điểm gu được chuẩn hóa min-max trong chính tập ứng viên
+\[
+  \text{gu\_norm}(b) = \frac{s(b) - \min_j s(b_j)}{\max_j s(b_j) - \min_j s(b_j)}
+\]
+(mọi điểm bằng nhau thì $\text{gu\_norm} = 1$), để cùng thang 0--1 với điểm mix. Điểm cuối là $\alpha \cdot \text{gu\_norm}(b) + (1 - \alpha) \cdot \text{mix}(a, b)$, với $\text{mix}$ là điểm mix theo luật hoặc điểm mix học (mục~\ref{sec:mix}). Ứng viên được xếp giảm dần theo điểm cuối; hòa điểm thì giữ thứ tự của mô hình gu, nên $\alpha = 1$ cho đúng thứ tự gốc. Hàm điểm mix là tham số của bước xếp lại, nên hai loại điểm mix cắm vào cùng một đoạn mã (\texttt{src/rerank/combine.py}).
+
+\paragraph{Dòng giải thích.} Mỗi bài trong hàng đợi của app kèm một dòng như ``cùng tông 8A · BPM 124$\to$126 · năng lượng 0,71$\to$0,68''. Quan hệ tông (cùng tông, tông kề, đổi tông) và ghi chú nhịp gấp đôi hay một nửa dùng đúng định nghĩa của điểm mix theo luật, nên lời giải thích khớp với điểm mix hiển thị bên cạnh (\texttt{src/rerank/explain.py}).
+
+\paragraph{Sinh tham lam.} Để đo độ mượt của một cấu hình, từ seed của phiên ta sinh 10 bài: mỗi bước lấy ứng viên có điểm cuối cao nhất, nối vào phiên, rồi để mô hình gu tính lại 100 ứng viên cho phiên đã dài thêm (nên chuỗi không lặp bài). Chuỗi đo được là [bài cuối seed, bài 1, \dots, bài 10], tức 10 cặp liền kề. Baseline và $\alpha = 1$ cũng sinh theo đúng cách này (\texttt{src/rerank/generate.py}).
+
+Grid search (mục~\ref{sec:results}) cần sinh chuỗi cho 242 cấu hình trên 2.000 phiên. Để chạy kịp, các cấu hình cùng $\alpha$ được sinh cùng lúc và dùng chung ứng viên gu cho những phiên trùng nhau, ứng viên của ALS được chấm theo lô bằng một phép nhân ma trận, và độ chính xác của mọi cấu hình được tính từ cùng một bộ ứng viên bằng phép tính mảng. Test tự động bảo đảm các cách tính nhanh này cho đúng kết quả của cách tính từng phiên.
+
+\subsection{Cách đánh giá}\label{sec:eval}
+\paragraph{Độ chính xác.} Mỗi phiên val hoặc test có đúng một bài đích (bài thứ 6). Gọi $r$ là hạng của bài đích trong 100 ứng viên sau khi xếp lại ($r = \infty$ nếu bài đích không có trong ứng viên):
+\[
+  \text{HitRate@10} = \mathbf{1}[r \le 10], \qquad
+  \text{NDCG@10} = \frac{\mathbf{1}[r \le 10]}{\log_2(r + 1)}, \qquad
+  \text{MRR} = \frac{1}{r},
+\]
+lấy trung bình trên mọi phiên. Vì chỉ có một bài đích, IDCG $= 1$.
+
+\paragraph{Độ mượt.} Trên các cặp liền kề $(a, b)$ của chuỗi tham lam ta đo: lệch BPM tương đối $\min_{k \in \{1, 2, 1/2\}} |k \cdot \text{BPM}_b - \text{BPM}_a| / \text{BPM}_a$ (xét cả nhịp gấp đôi, một nửa); tỉ lệ cặp có tông tương thích trên vòng Camelot; $|\Delta\text{năng lượng}|$; và chỉ số chính là \textbf{tỉ lệ cặp mix được}: lệch BPM $\le 6\%$ \emph{và} tông tương thích. Hai thành phần BPM và tông của chỉ số này dùng cùng công thức với điểm mix theo luật, nên luật có lợi thế gần như theo định nghĩa (spec §7); điểm mix học không biết công thức đó, nên nếu nó vẫn tăng độ mượt thì đó là bằng chứng không bị vòng lặp.
+
+\paragraph{Chọn cấu hình và chấm test.} Trọng số $w$ của luật và $\alpha$ được chọn trên val (2.000 phiên cố định, mô hình gu ALS) theo quy tắc: \emph{tỉ lệ cặp mix được cao nhất trong các cấu hình mà NDCG@10 giảm không quá 10\% so với $\alpha = 1$}; hòa thì lấy $\alpha$ lớn hơn. Với điểm mix học chỉ chọn $\alpha$. Sau khi chốt, test chỉ được chấm một lần: mỗi cấu hình 3 lần chạy (random\_seed 0, 1, 2, học lại mọi mô hình kể cả điểm mix học), độ chính xác trên mọi phiên test (9.206 phiên), độ mượt trên chuỗi tham lam từ 2.000 phiên test cố định (20.000 cặp); báo trung bình $\pm$ độ lệch chuẩn mẫu.
+
+\subsection{Kết quả}\label{sec:results}
+\paragraph{Chọn cấu hình trên val.} Lưới gồm 21 bộ trọng số (mỗi trọng số là bội của 0,2, tổng bằng 1) $\times$ 11 giá trị $\alpha \in \{0; 0{,}1; \dots; 1\}$ cho điểm mix theo luật, và 11 giá trị $\alpha$ cho điểm mix học. Ở $\alpha = 1$, NDCG@10 trên mẫu val là 0,0949, nên ngưỡng là 0,0854.
+\begin{itemize}
+  \item \textbf{Mix theo luật:} chọn $w = (0{,}4;\ 0{,}4;\ 0{,}2)$, $\alpha = 0{,}6$: tỉ lệ cặp mix được 5,96\% $\to$ 22,35\%, NDCG@10 giảm 8,2\%. Bộ trọng số tốt nhất trùng mặc định của luật. Ở mỗi $\alpha$, bộ $w$ mượt nhất còn đạt ngưỡng dịch dần từ chỉ BPM và tông ($\alpha$ 0,9--0,7) sang có năng lượng ($\alpha \le 0{,}6$).
+  \item \textbf{Mix học:} chọn $\alpha = 0{,}2$: tỉ lệ cặp mix được 5,96\% $\to$ 7,42\%, NDCG@10 giảm 2,8\%; $\alpha = 0{,}1$ đã giảm 11,8\%, vượt ngưỡng. Ở $\alpha$ 0,6--0,8, điểm mix học còn tăng nhẹ NDCG@10 (0,0958 ở $\alpha = 0{,}7$ so với 0,0949).
+\end{itemize}
+
+\paragraph{Bảng kết quả chính trên test.} Bảng~\ref{tab:main} có đủ các chỉ số của spec §7.
+\begin{table}[htbp]\centering
+\caption{Kết quả chính trên test: trung bình $\pm$ độ lệch chuẩn qua 3 lần chạy (\texttt{reports/main\_table.csv}). Độ mượt trên chuỗi tham lam 10 bài từ 2.000 phiên test.}
+\label{tab:main}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Cấu hình & $\alpha$ & NDCG@10 & HitRate@10 & MRR & Tỉ lệ cặp mix được (\%) & Tông tương thích (\%) & Lệch BPM (\%) & $|\Delta$năng lượng$|$ \\
+\midrule
+Popularity & 1 & 0,0044 & 0,0095 & 0,0040 & 0,58 & 21,5 & 21,8 & 0,133 \\
+item-kNN liền kề & 1 & \textbf{0,1308} & 0,1948 & 0,1173 & 5,95 & 23,6 & 14,6 & 0,155 \\
+ALS & 1 & 0,0969 $\pm$ 0,0010 & 0,1731 & 0,0826 & 5,78 $\pm$ 0,25 & 22,1 & 14,7 & 0,149 \\
+item2vec & 1 & 0,0661 $\pm$ 0,0006 & 0,1210 & 0,0565 & 5,61 $\pm$ 0,40 & 22,8 & 14,5 & 0,141 \\
+SASRec & 1 & 0,0731 $\pm$ 0,0010 & 0,1421 & 0,0623 & 5,38 $\pm$ 0,43 & 21,3 & 15,2 & 0,153 \\
+ALS + mix theo luật & 0,6 & 0,0869 $\pm$ 0,0006 & 0,1578 & 0,0745 & \textbf{22,53} $\pm$ 0,16 & 47,2 & 9,7 & 0,140 \\
+ALS + mix học & 0,2 & 0,0958 $\pm$ 0,0012 & 0,1706 & 0,0819 & 7,41 $\pm$ 0,34 & 24,1 & 13,5 & 0,126 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+Popularity và item-kNN liền kề tất định nên độ lệch chuẩn bằng 0. Ở $\alpha = 1$, mọi mô hình chỉ có 5--6\% cặp mix được (Popularity 0,6\%): độ mượt không đến từ mô hình gu mà từ bước xếp lại. ALS + mix theo luật đưa tỉ lệ cặp mix được lên 22,5\% (gấp 3,9 lần ALS), tông tương thích từ 22,1\% lên 47,2\%, lệch BPM trung bình từ 14,7\% xuống 9,7\%, đổi lại NDCG@10 giảm 10,3\%. ALS + mix học tăng tỉ lệ cặp mix được lên 7,4\% và giảm lệch năng lượng từ 0,149 xuống 0,126, trong khi NDCG@10 chỉ giảm 1,1\%. Độ lệch chuẩn giữa 3 lần chạy (NDCG $\le$ 0,0012) nhỏ hơn nhiều so với các chênh lệch giữa cấu hình.
+
+\hinh{img/fig_tradeoff.png}{Trái: đường đánh đổi trên val khi quét $\alpha$ (\texttt{reports/grid.csv}), cho mix theo luật với $w$ đã chọn và mix học; điểm khoanh là cấu hình đã chọn, đường ngang là ngưỡng NDCG giảm 10\%. Phải: bảy cấu hình của Bảng~\ref{tab:main} trên test (trung bình $\pm$ độ lệch chuẩn).\label{fig:tradeoff}}{\#26}
+
+Hình~\ref{fig:tradeoff} đặt hai đường đánh đổi trên val cạnh các điểm test. Trên val, mức giảm NDCG của cấu hình luật đã chọn là 8,2\%, trong ngưỡng; trên test là 10,3\%, vượt ngưỡng 0,3 điểm phần trăm. Vì test chỉ chấm một lần, nhóm không chọn lại $\alpha$ trên test và báo cả hai con số. Đường đánh đổi của luật gãy ở khoảng $\alpha$ 0,3--0,6: dưới đó độ mượt tăng nhanh nhưng NDCG rơi mạnh (ở $\alpha = 0$ tỉ lệ cặp mix được đạt 90\% nhưng NDCG chỉ còn khoảng một phần tư).
+
+\paragraph{Ablation.} Giữ ALS và $\alpha = 0{,}6$, bỏ lần lượt từng thành phần của điểm mix theo luật rồi chuẩn hóa lại các trọng số còn lại cho tổng bằng 1 (Bảng~\ref{tab:ablation}).
+\begin{table}[htbp]\centering
+\caption{Ablation trên test, trung bình 3 lần chạy (\texttt{reports/ablation.csv}).}
+\label{tab:ablation}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lcrrrr}
+\toprule
+Dòng & $w$ (BPM/tông/năng lượng) & NDCG@10 & Tỉ lệ cặp mix được (\%) & Tông tương thích (\%) & $|\Delta$năng lượng$|$ \\
+\midrule
+ALS, không mix ($\alpha = 1$) & -- & 0,0969 & 5,79 & 22,1 & 0,149 \\
+Đủ luật & 0,4 / 0,4 / 0,2 & \textbf{0,0869} & 22,53 & 47,2 & 0,140 \\
+Bỏ BPM & 0 / 0,67 / 0,33 & 0,0845 & 16,41 & 65,6 & 0,135 \\
+Bỏ tông & 0,67 / 0 / 0,33 & 0,0818 & 13,93 & 21,9 & 0,133 \\
+Bỏ năng lượng & 0,5 / 0,5 / 0 & 0,0821 & 28,10 & 54,1 & 0,150 \\
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\textbf{Tông đóng góp nhiều nhất} vào tỉ lệ cặp mix được: bỏ tông làm tỉ lệ giảm 8,6 điểm phần trăm và tông tương thích về đúng mức không mix, dù lệch BPM lúc đó tốt nhất (7,0\%). Bỏ BPM giảm ít hơn (6,1 điểm). Năng lượng không nằm trong định nghĩa cặp mix được, nên bỏ nó dồn trọng số sang BPM và tông và làm tỉ lệ \emph{tăng} lên 28,1\%, nhưng lệch năng lượng quay về mức không mix (0,150): vai trò của năng lượng là giữ năng lượng liền mạch. Đủ luật có NDCG@10 cao nhất trong các dòng có luật: dồn trọng số vào ít thành phần hơn làm điểm mix phân tách ứng viên mạnh hơn và lấn điểm gu nhiều hơn. Như đã nói ở mục~\ref{sec:eval}, một phần kết luận này là theo định nghĩa của chỉ số.

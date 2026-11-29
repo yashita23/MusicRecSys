@@ -1,0 +1,100 @@
+/* Giao diện kiểu app nghe nhạc cho MixNext (app/ui.py). Màu nền và màu nhấn nằm ở .streamlit/config.toml [theme]. */
+:root {
+  --mx-accent: #8b5cf6;
+  --mx-accent-2: #22d3ee;
+  --mx-card: #181820;
+  --mx-card-hover: #22222c;
+  --mx-line: #2a2a36;
+  --mx-muted: #9a9aae;
+}
+
+/* bỏ thanh trên và chân trang mặc định của Streamlit */
+/* header cố định ở đầu trang: trong suốt nhưng không bắt cú bấm, để không đè lên hàng tab; nút của nó vẫn bấm được */
+header[data-testid="stHeader"] { background: transparent; pointer-events: none; }
+header[data-testid="stHeader"] button, header[data-testid="stHeader"] a { pointer-events: auto; }
+#MainMenu, footer { visibility: hidden; }
+.block-container { max-width: 1400px; }
+
+/* thanh bên như thư viện nhạc */
+section[data-testid="stSidebar"] { background: #0c0c11; border-right: 1px solid var(--mx-line); }
+
+/* logo */
+.mx-brand { display: flex; align-items: center; gap: .6rem; margin-bottom: .2rem; }
+.mx-logo {
+  width: 38px; height: 38px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; color: white;
+  background: linear-gradient(135deg, var(--mx-accent), var(--mx-accent-2));
+}
+.mx-brand-name { font-size: 1.6rem; font-weight: 800; letter-spacing: -.02em; }
+.mx-tagline { color: var(--mx-muted); font-size: .9rem; margin-bottom: 1rem; }
+
+/* ảnh bìa tô theo tông */
+.mx-cover {
+  flex: none; display: grid; place-items: center; color: rgba(255, 255, 255, .92); font-weight: 800;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .35);
+}
+.mx-cover-lg { width: 180px; height: 180px; border-radius: 14px; font-size: 2.6rem; }
+.mx-cover-sm { width: 48px; height: 48px; border-radius: 8px; font-size: .85rem; box-shadow: none; }
+
+/* bài đang phát */
+.mx-hero {
+  display: flex; gap: 1.5rem; align-items: flex-end; padding: 1.4rem; border-radius: 18px;
+  background: linear-gradient(180deg, rgba(139, 92, 246, .28), rgba(24, 24, 32, .9));
+  border: 1px solid var(--mx-line);
+}
+.mx-hero-text { min-width: 0; }
+.mx-eyebrow { text-transform: uppercase; letter-spacing: .12em; font-size: .72rem; font-weight: 700; color: var(--mx-muted); }
+.mx-hero-title {
+  font-size: 2.4rem; font-weight: 800; line-height: 1.1; letter-spacing: -.02em; margin: .25rem 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.mx-hero-artist { font-size: 1.1rem; color: #d6d6e2; margin-bottom: .6rem; }
+
+/* nhãn đặc trưng */
+.mx-chips { display: flex; gap: .35rem; flex-wrap: wrap; margin: .3rem 0; }
+.mx-chip {
+  padding: .15rem .55rem; border-radius: 999px; font-size: .75rem; white-space: nowrap;
+  background: rgba(255, 255, 255, .07); border: 1px solid var(--mx-line); color: #e4e4ee;
+}
+.mx-muted { color: var(--mx-muted); font-size: .82rem; }
+
+/* tiêu đề mục */
+.mx-section { margin: 1.4rem 0 .5rem; }
+.mx-section-title { font-size: 1.35rem; font-weight: 800; letter-spacing: -.01em; }
+
+/* hàng đợi */
+.mx-row {
+  display: grid; grid-template-columns: 2rem 48px minmax(0, 1fr) auto 190px; gap: .9rem; align-items: center;
+  padding: .5rem .8rem; border-radius: 10px; background: var(--mx-card); border: 1px solid transparent;
+  transition: background .15s, border-color .15s;
+}
+.mx-row:hover { background: var(--mx-card-hover); border-color: var(--mx-line); }
+.mx-rank { color: var(--mx-muted); text-align: center; font-variant-numeric: tabular-nums; }
+.mx-row-main { min-width: 0; }
+.mx-row-title, .mx-row-artist, .mx-row-why { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mx-row-title { font-weight: 650; }
+.mx-row-artist { color: var(--mx-muted); font-size: .85rem; }
+.mx-row-why { color: #b9a6ff; font-size: .78rem; }
+.mx-scores { display: grid; gap: .2rem; }
+.mx-bar { display: grid; grid-template-columns: 2.2rem 1fr 2.4rem; gap: .4rem; align-items: center; font-size: .72rem; }
+.mx-bar-label { color: var(--mx-muted); }
+.mx-bar-track { height: 4px; border-radius: 4px; background: #2c2c38; overflow: hidden; }
+.mx-bar-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--mx-accent), var(--mx-accent-2)); }
+.mx-bar-value { text-align: right; font-variant-numeric: tabular-nums; color: #d6d6e2; }
+
+/* nút: bo tròn như nút phát */
+.stButton > button { border-radius: 999px; font-weight: 650; }
+div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: 16px; }
+
+/* thẻ số liệu ở tab So sánh */
+div[data-testid="stMetric"] {
+  background: var(--mx-card); border: 1px solid var(--mx-line); border-radius: 12px; padding: .6rem .8rem;
+}
+
+/* trình phát âm thanh */
+audio { width: 100%; border-radius: 999px; }
+
+@media (max-width: 900px) {
+  .mx-hero { flex-direction: column; align-items: flex-start; }
+  .mx-row { grid-template-columns: 2rem 48px minmax(0, 1fr); }
+  .mx-row .mx-chips, .mx-row .mx-scores { display: none; }
+}
