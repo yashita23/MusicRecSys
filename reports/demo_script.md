@@ -12,7 +12,7 @@ Playlist **303869** (Maroon 5, Bruno Mars) chọn trước vì cả hai loại m
 | 2:15–2:45 | Bấm **Chọn** bài đầu hàng đợi, rồi bài thứ hai; xem **Lịch sử phiên**; bấm **Quay lại** | App chỉ gợi ý, người dùng tự chọn; hàng đợi tính lại theo bài vừa chọn | |
 | 2:45–3:45 | Tab **So sánh** | Baseline (chỉ theo gu) cạnh MixNext, cùng nối tiếp phiên 10 bài: tỉ lệ cặp mix được, biểu đồ BPM và năng lượng (MixNext phẳng hơn) | `img/app_compare.png` |
 | 3:45–4:15 | Điểm mix → **Mix học** (α tự về 0,2), vẫn ở tab So sánh | Điểm mix học không biết luật DJ, học từ cặp bài liền nhau trong playlist thật; cải thiện ít hơn luật nhưng giữ NDCG gần như nguyên (bảng chính #26) | `img/app_learned.png` |
-| 4:15–5:00 | Đầu vào **Tự chọn 3 bài**: tìm `one more time` → chọn **One More Time · Daft Punk** (kết quả thứ hai), `around the world` → **Around The World · Daft Punk**, `instant crush` → **Instant Crush · Daft Punk**; bấm **Bắt đầu**, mở tab Nghe | Cold-start: phiên mới từ 3 bài bất kỳ, gợi ý tính trực tiếp từ embedding (vector phiên + numpy); hàng đợi toàn Daft Punk: bắt đúng gu | `img/app_coldstart.png` |
+| 4:15–5:00 | Đầu vào **Tự chọn 3 bài**: tìm `one more time` → chọn **One More Time · Daft Punk** (kết quả thứ hai), `get lucky` → **Get Lucky - Radio Edit · Daft Punk**, `instant crush` → **Instant Crush · Daft Punk**; bấm **Bắt đầu**, mở tab Nghe | Cold-start: phiên mới từ 3 bài bất kỳ, gợi ý tính trực tiếp từ embedding (vector phiên + numpy); hàng đợi toàn Daft Punk: bắt đúng gu | `img/app_coldstart.png` |
 
 Ảnh chụp lưu vào `reports/report/img/` đúng tên ở cột cuối; `reports/report/sections/3_chuc_nang.tex` đã có chỗ cho từng ảnh (`\hinh{img/...}`).
 

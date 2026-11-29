@@ -1,5 +1,5 @@
 % Mục 5 theo L0: Khó khăn và cách vượt qua (spec §13). Mỗi vai viết mục con của mình.
-\section{Khó khăn và cách vượt qua}
+\section{Khó khăn và cách vượt qua}\label{sec:hard}
 \phutrach{A, B, C (mỗi người một mục con)}
 
 \subsection{Dữ liệu (A)}
@@ -14,13 +14,14 @@
   \item \textbf{RecBole không chạy trên Kaggle.} Spec ban đầu chọn RecBole cho SASRec, nhưng RecBole 1.2.1 cần một phiên bản \texttt{ray} không có cho Python 3.13 (môi trường Kaggle hiện tại) và còn lỗi với NumPy 2 và PyTorch $\ge$ 2.6. Nhóm chuyển phần mạng của SASRec.pytorch (Apache-2.0) vào repo, ghi nguồn và mọi thay đổi trong \texttt{NOTICE.md} (ADR 0002). Đằng nào cũng phải tự viết bước xuất 100 ứng viên theo cách chia seed của nhóm, nên bỏ RecBole không mất nhiều.
   \item \textbf{SASRec lần đầu kém hẳn các mô hình khác} (NDCG@10 val 0,0483). Có hai nguyên nhân. Thứ nhất, dừng sớm với patience 3 dừng ở epoch 28 khi NDCG trên mẫu val vẫn đang tăng. Thứ hai, bản gốc đệm trái, đặt 5 bài seed sau 45 ô đệm, một ngữ cảnh mô hình gần như không gặp lúc học, vì playlist MPD thường dài hơn 50 bài. Nhóm chuyển sang đệm phải (seed ở vị trí 1--5, giống các cửa sổ lúc học) và tăng patience lên 10: NDCG@10 val lên 0,0809 (+67\%).
   \item \textbf{Grid search quá chậm.} 242 cấu hình, mỗi cấu hình sinh chuỗi tham lam 10 bước cho 2.000 phiên, mỗi bước chấm 130.729 bài. Cách chạy từng cấu hình như lúc quét $\alpha$ ở \#19 ước tính mất vài giờ. Nhóm sinh chuỗi chung cho các cấu hình cùng $\alpha$ (dùng chung ứng viên cho những phiên trùng nhau), chấm ứng viên ALS theo lô bằng phép nhân ma trận, và tính độ chính xác cho mọi cấu hình từ cùng một bộ ứng viên. Có test bảo đảm kết quả trùng cách tính từng phiên. Cả lưới chạy trong 2 giờ 10 phút trên CPU Kaggle.
-  \item \textbf{Chấm test đúng một lần.} Bảng chính cần học lại 5 mô hình và điểm mix học cho 3 lần chạy (3--5 giờ GPU), dễ bị Kaggle ngắt giữa chừng. Script ghi từng (cấu hình, lần chạy) ngay khi xong và chạy tiếp từ chỗ dừng, nhưng từ chối trộn kết quả khác cài đặt (ví dụ bản thử nhanh) và từ chối chấm test khi cấu hình chưa được chọn trên val.
+  \item \textbf{Chấm test đúng một lần.} Bảng chính cần học lại ALS, item2vec, SASRec và điểm mix học cho 3 lần chạy (Popularity và item-kNN liền kề tất định) (3--5 giờ GPU), dễ bị Kaggle ngắt giữa chừng. Script ghi từng (cấu hình, lần chạy) ngay khi xong và chạy tiếp từ chỗ dừng, nhưng từ chối trộn kết quả khác cài đặt (ví dụ bản thử nhanh) và từ chối chấm test khi cấu hình chưa được chọn trên val.
+  \item \textbf{RAM và bộ nhớ GPU trên Kaggle.} SASRec không tính softmax trên toàn bộ 130.729 bài ở mỗi vị trí: với batch 256 chuỗi dài 50, riêng ma trận điểm đã cần khoảng 6,7 GB; cross-entropy với 256 mẫu âm dùng chung trong batch \cite{sasrec_ce} vừa bộ nhớ GPU T4. Sinh chuỗi cho grid search chỉ giữ ứng viên của một bước tại một thời điểm, không giữ cho cả lưới.
   \item \textbf{Dữ liệu last.fm lớn} (253 triệu lượt nghe). Lọc bài bằng \texttt{np.isin} trên chuỗi mất khoảng 90 giây mỗi lần, nên nhóm đổi sang \texttt{pandas.Index.isin}. Để so sánh công bằng và vừa RAM, khi học điểm mix trên last.fm chỉ lấy mẫu phiên train cho số cặp bằng MPD.
 \end{itemize}
 
 \subsection{Demo và tích hợp (C)}
 \begin{itemize}
-  \item \textbf{NDCG giảm khi xếp lại theo điểm mix.} Đây không phải lỗi: playlist thật không được xếp theo kiểu DJ (mục 6.1), nên đẩy bài mượt lên sẽ đẩy bài đích xuống. Nhóm biến nó thành một quyết định đo được: chọn $\alpha$ theo ngưỡng NDCG giảm không quá 10\% trên val, báo đường đánh đổi đầy đủ, và cho người xem tự kéo $\alpha$ trong app.
+  \item \textbf{NDCG giảm khi xếp lại theo điểm mix.} Đây không phải lỗi: playlist thật không được xếp theo kiểu DJ (mục~\ref{sec:rule-vs-learned}), nên đẩy bài mượt lên sẽ đẩy bài đích xuống. Nhóm biến nó thành một quyết định đo được: chọn $\alpha$ theo ngưỡng NDCG giảm không quá 10\% trên val, báo đường đánh đổi đầy đủ, và cho người xem tự kéo $\alpha$ trong app.
   \item \textbf{App không được cần PyTorch} (spec §5). Mô hình gu trong app là ALS, tính lại vector phiên bằng numpy; điểm mix học được huấn luyện bằng PyTorch nhưng trọng số hai mạng nhỏ được xuất ra file numpy (\texttt{mix\_learned.npz}) và chạy lại bằng phép nhân ma trận. Test tự động kiểm tra app chạy mà không nạp \texttt{torch}.
   \item \textbf{App phải nhẹ và chạy không mạng.} Mọi thứ app cần nằm trong \texttt{artifacts/} dưới 200 MB; script xuất sẵn sàng cắt bớt bài ít lượt nếu vượt, nhưng với ALS thì 130.729 bài chỉ chiếm 145 MB nên không phải cắt. Ứng viên được nhớ theo phiên, nên kéo $\alpha$ chỉ phải xếp lại 100 bài.
   \item \textbf{Không phát được âm thanh.} Dữ liệu chỉ có đặc trưng, không có file audio, nên demo chỉ gợi ý kèm giải thích; crossfade để lại làm hướng mở rộng.

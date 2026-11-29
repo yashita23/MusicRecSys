@@ -1,5 +1,5 @@
 % Mục 3 theo L0: Chức năng hệ thống và cách dùng (spec §13). Phụ trách: C.
-\section{Chức năng hệ thống và cách dùng}
+\section{Chức năng hệ thống và cách dùng}\label{sec:app}
 \phutrach{C (trình bày phần demo)}
 
 MixNext có một app Streamlit dạng trình phát nhạc, chạy trên laptop, không cần mạng và không cần PyTorch. App chỉ \emph{gợi ý}: người dùng tự chọn bài tiếp theo trong hàng đợi, app không tự phát và không tự chuyển bài.
@@ -10,7 +10,7 @@ App cần Python 3.11 trở lên và đọc mọi dữ liệu từ thư mục \t
 pip install -r app/requirements.txt
 streamlit run app/main.py      # ở thư mục gốc, rồi mở http://localhost:8501
 \end{verbatim}
-Mọi phép tính lúc chạy chỉ dùng numpy và pandas: vector phiên, top-100 ứng viên, điểm mix theo luật, điểm mix học (hai mạng nhỏ đã xuất trọng số ra numpy) và xếp lại. Trên artifacts thật, mở app lần đầu mất khoảng 2,4 giây (đọc vector); đổi $\alpha$, đổi loại điểm mix, chọn bài hay tìm bài chỉ mất 0,1--0,3 giây.
+Mọi phép tính lúc chạy chỉ dùng numpy và pandas: vector phiên, top-100 ứng viên, điểm mix theo luật, điểm mix học (hai mạng nhỏ đã xuất trọng số ra numpy) và xếp lại. Trên artifacts thật, mở app lần đầu mất khoảng 2,4 giây (đọc vector); đổi $\alpha$, đổi loại điểm mix, chọn bài hay tìm bài chỉ mất 0,1--0,2 giây.
 
 \subsection{Màn hình}
 % Ảnh chụp theo kịch bản reports/demo_script.md (#28); chép vào reports/report/img/ đúng tên file dưới đây.

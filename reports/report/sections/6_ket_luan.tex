@@ -2,39 +2,40 @@
 \section{Tranh luận, kết luận và hướng phát triển}
 \phutrach{A, B (6.1--6.3) · C (6.4--6.5)}
 
-\subsection{Luật DJ so với điểm mix học (A, B)}
-Cùng một cách đo trên MPD và last.fm (\#57, notebook \texttt{11\_lastfm\_mix}; cặp liền nhau ở val, điểm mix học huấn luyện lại trên cặp train của từng bộ):
+\subsection{Luật DJ so với điểm mix học (A, B)}\label{sec:rule-vs-learned}
+Bảng~\ref{tab:rule-vs-learned} dùng cùng một cách đo trên MPD và last.fm (\#57, notebook \texttt{11\_lastfm\_mix}; cặp liền nhau ở val, điểm mix học huấn luyện lại trên cặp train của từng bộ):
 \begin{table}[htbp]\centering
 \caption{Người nghe nối bài so với ngẫu nhiên, và điểm mix học so với điểm mix theo luật (\#57).}
 \label{tab:rule-vs-learned}
+\resizebox{\linewidth}{!}{%
 \begin{tabular}{lrr}
 \toprule
 & MPD & last.fm \\
 \midrule
 Cặp mix được: thật / ngẫu nhiên (\%) & 4,78 / 3,36 & 4,64 / 3,20 \\
 Chênh (điểm \%), CI 95\% theo phiên & +1,42 [1,34; 1,50] & +1,44 [1,42; 1,46] \\
-Recall@10 trong batch: học / luật / ngẫu nhiên & 0,037 / 0,019 / 0,010 & 0,096 / 0,021 / 0,010 \\
-Spearman giữa điểm học và điểm luật & 0,165 & 0,200 \\
+Recall@10 trong batch: mix học / mix theo luật / ngẫu nhiên & 0,037 / 0,019 / 0,010 & 0,096 / 0,021 / 0,010 \\
+Spearman giữa điểm mix học và điểm mix theo luật & 0,165 & 0,200 \\
 \bottomrule
-\end{tabular}
+\end{tabular}}
 \end{table}
 
 \begin{itemize}
   \item \textbf{Người nghe nối bài mượt hơn ngẫu nhiên, nhưng không nhiều.} Trên cả hai bộ, cặp liền nhau thật mix được nhiều hơn cặp ngẫu nhiên khoảng 1,4 điểm phần trăm (tương đối +43--45\%), khoảng tin cậy hẹp và không chứa 0. Hai bộ khác bản chất (playlist sắp sẵn và lịch sử nghe thật) cho gần như cùng một mức. Tỉ lệ tuyệt đối dưới 5\% vì ``mix được'' là tiêu chí chặt của DJ.
-  \item \textbf{Hành vi chứa tín hiệu chuyển bài mà luật không nắm hết.} Điểm học đoán bài kế tiếp tốt hơn luật trên cả hai bộ (gấp khoảng 2 lần trên MPD, gấp 4,5 lần trên last.fm). Trên last.fm điểm học gần gấp 10 lần ngẫu nhiên, một phần vì người nghe hay nghe cả album theo thứ tự.
-  \item \textbf{Vì sao hai điểm tương quan thấp.} Trên MPD (\#24), điểm học phụ thuộc chủ yếu vào chênh năng lượng (Spearman $-0{,}29$), ít vào khoảng cách Camelot ($-0{,}08$) và gần như không vào lệch BPM ($-0{,}04$), trong khi luật đặt nặng BPM nhất ($-0{,}60$). Người tạo playlist giữ năng lượng liền mạch và khớp tông vừa phải; khớp nhịp là thói quen riêng của DJ. Vì vậy hai điểm bổ sung cho nhau: luật cho độ mượt kiểu DJ, giải thích được; điểm học cho chuyển bài giống người nghe thật.
+  \item \textbf{Hành vi chứa tín hiệu chuyển bài mà luật không nắm hết.} Điểm mix học đoán bài kế tiếp tốt hơn điểm mix theo luật trên cả hai bộ (gấp khoảng 2 lần trên MPD, gấp 4,5 lần trên last.fm). Trên last.fm điểm mix học gần gấp 10 lần ngẫu nhiên, một phần vì người nghe hay nghe cả album theo thứ tự. Recall@10 của điểm mix học hơi lạc quan, vì nó được dừng sớm theo chính các cặp val dùng để đo.
+  \item \textbf{Vì sao hai điểm tương quan thấp.} Trên MPD (\#24), điểm mix học phụ thuộc chủ yếu vào chênh năng lượng (Spearman $-0{,}29$), ít vào khoảng cách Camelot ($-0{,}08$) và gần như không vào lệch BPM ($-0{,}04$), trong khi luật đặt nặng BPM nhất ($-0{,}60$). Người tạo playlist giữ năng lượng liền mạch và khớp tông vừa phải; khớp nhịp là thói quen riêng của DJ. Vì vậy hai điểm bổ sung cho nhau: điểm mix theo luật cho độ mượt kiểu DJ, giải thích được; điểm mix học cho chuyển bài giống người nghe thật.
 \end{itemize}
 \canviet{A: bổ sung nhận xét về cách học điểm mix và heatmap của \#24 nếu cần}
 
 \subsection{Giá của độ mượt (B)}
 Trên test, xếp lại ALS bằng điểm mix theo luật ở $\alpha = 0{,}6$ làm NDCG@10 giảm 10,3\% (0,0969 $\to$ 0,0869) để đổi lấy tỉ lệ cặp mix được gấp 3,9 lần (5,8\% $\to$ 22,5\%), tông tương thích gấp đôi (22,1\% $\to$ 47,2\%) và lệch BPM trung bình giảm một phần ba (14,7\% $\to$ 9,7\%). Đây là cái giá đo được, không phải lỗi mô hình. Trên val mức giảm là 8,2\%, trong ngưỡng 10\% của tiêu chí thành công; trên test vượt nhẹ ngưỡng. Nhóm giữ nguyên cấu hình đã chọn trên val vì test chỉ chấm một lần, và nhận định tiêu chí thành công đạt trên val, sát ngưỡng trên test.
 
-Điểm mix học rẻ hơn nhiều: NDCG@10 chỉ giảm 1,1\%, tỉ lệ cặp mix được tăng 1,6 điểm phần trăm và lệch năng lượng giảm 15\%. Ablation (Bảng~\ref{tab:ablation}) cho thấy phần lớn độ mượt của luật đến từ thành phần tông.
+Điểm mix học rẻ hơn nhiều: NDCG@10 chỉ giảm 1,1\%, tỉ lệ cặp mix được tăng 1,6 điểm phần trăm và lệch năng lượng giảm 16\%. Ablation (Bảng~\ref{tab:ablation}) cho thấy trong ba thành phần của luật, tông đóng góp nhiều nhất vào độ mượt.
 
 \subsection{Vì sao NDCG không đo hết giá trị của chuyển bài mượt (B)}
 \begin{itemize}
   \item \textbf{Chỉ một bài đích.} NDCG@10 chỉ thưởng đúng bài thứ 6 của playlist. Một bài cùng gu, nối mượt hơn mà người tạo playlist không chọn vẫn bị tính là sai, dù người nghe có thể thích nó hơn.
-  \item \textbf{Playlist thật không xếp kiểu DJ.} Cặp liền nhau thật chỉ mượt hơn ngẫu nhiên 1,4 điểm phần trăm (mục 6.1), nên đẩy bài mượt lên gần như chắc chắn đẩy bài đích xuống. NDCG giảm khi $\alpha$ nhỏ là hệ quả của nhãn, không chứng tỏ gợi ý kém đi.
+  \item \textbf{Playlist thật không xếp kiểu DJ.} Cặp liền nhau thật chỉ mượt hơn ngẫu nhiên 1,4 điểm phần trăm (mục~\ref{sec:rule-vs-learned}), nên đẩy bài mượt lên gần như chắc chắn đẩy bài đích xuống. NDCG giảm khi $\alpha$ nhỏ là hệ quả của việc chỉ có một bài đích lấy từ playlist thật, không chứng tỏ gợi ý kém đi.
   \item \textbf{Tín hiệu chuyển bài có ích cho cả độ chính xác.} Trên val, điểm mix học ở $\alpha$ 0,6--0,8 còn làm NDCG@10 nhích lên (0,0958 so với 0,0949 ở $\alpha = 1$): cách người nghe nối bài cũng giúp đoán bài kế tiếp.
   \item Muốn đo đúng giá trị của chuyển bài mượt cần người nghe đánh giá: khảo sát mù hai playlist (baseline và MixNext) theo thang 1--5 cho độ liền mạch và độ hợp gu, như spec §7 dự kiến (issue mở rộng \#32).
 \end{itemize}
@@ -43,7 +44,7 @@ Trên test, xếp lại ALS bằng điểm mix theo luật ở $\alpha = 0{,}6$ 
 MixNext gợi ý bài hát tiếp theo theo hai tầng: mô hình gu sinh 100 ứng viên, rồi bước xếp lại cân bằng điểm gu và điểm mix bằng một tham số $\alpha$ mà người dùng kéo được. Ba kết luận chính:
 \begin{enumerate}
   \item Xếp lại theo điểm mix theo luật tăng tỉ lệ cặp mix được từ 5,8\% lên 22,5\% (gấp 3,9 lần) với giá là khoảng 10\% NDCG@10. Đường đánh đổi theo $\alpha$ cho phép chọn điểm cân bằng thay vì chỉ một con số.
-  \item Điểm mix học từ các cặp bài liền nhau, không biết luật DJ, vẫn làm chuỗi mượt hơn và năng lượng liền mạch hơn mà gần như không mất NDCG. Vì nó không dùng công thức của chỉ số, đây là bằng chứng phần cải thiện không chỉ đến từ vòng lặp ``luật đo chính nó''.
+  \item Điểm mix học (học từ các cặp bài liền nhau, không biết luật DJ) làm chuỗi mượt hơn một chút (tỉ lệ cặp mix được 5,8\% $\to$ 7,4\%) và năng lượng liền mạch hơn mà gần như không mất NDCG. Mức tăng nhỏ hơn nhiều so với luật, nhưng vì điểm mix học không dùng công thức của chỉ số, đó là cải thiện không đến từ vòng lặp ``luật đo chính nó''.
   \item Trong luật, tông là thành phần đóng góp nhiều nhất vào độ mượt; năng lượng giữ năng lượng liền mạch.
 \end{enumerate}
 Hệ thống thử nghiệm là một app chạy không mạng trên laptop, có so sánh baseline với MixNext, chuyển giữa hai loại điểm mix, và cold-start từ 3 bài tự chọn.
