@@ -249,3 +249,142 @@ def test_the_app_picks_up_regenerated_artifacts_without_a_restart(app_config):
     at.run()
     assert not at.exception
     assert at.session_state["session"].chosen == () and len(queue_ids(at)) == 10
+
+
+# --- Demo v2 (#28) ---
+
+
+@pytest.fixture(scope="module")
+def artifacts_v2():
+    """Artifacts có mix học và mix_params của #25 (luật α 0,6, mix học α 0,2)."""
+    from src.export_artifacts import MixParams
+    from src.rerank.mix_learned import FEATURE_NAMES, MixEncoders
+    from src.rerank.mix_rule import MixWeights
+
+    fake = make_fake_dataset(n_sessions=200, n_tracks=400, random_seed=7)
+    vectors, index = fake.embeddings["fake"]
+    w = np.random.default_rng(0).normal(size=(4, len(FEATURE_NAMES))).astype(np.float32)
+    encoders = MixEncoders([(w, np.zeros(4, np.float32))], [(w[::-1].copy(), np.zeros(4, np.float32))], 0.1)
+    params = MixParams(MixWeights(0.4, 0.4, 0.2), 0.6, 0.2, source="grid search #25: fake")
+    return build_artifacts(fake.tracks, vectors, index["track_id"], model="fake", decay=DECAY,
+                           demo=demo_playlists(fake.eval_targets, n=10), mix_params=params, mix_learned=encoders)
+
+
+def test_the_player_offers_the_learned_mix_with_its_own_default_alpha(artifacts_v2):
+    from src.rerank.combine import final_scores, gu_norm
+
+    player = Player(artifacts_v2)
+    assert player.mix_kinds == ["rule", "learned"]
+    assert (player.default_alpha_for("rule"), player.default_alpha_for("learned")) == (0.6, 0.2)
+    session = first_playlist(player)
+    queue = player.queue(session, 0.2, mix="learned")
+    # Chuẩn: xếp lại 100 ứng viên theo α · gu_norm + (1 − α) · điểm mix học, lấy 10 bài đầu
+    ids, taste = artifacts_v2.taste_model().candidates(list(session.tracks))
+    final = final_scores(gu_norm(taste), artifacts_v2.learned_mix()(session.current, ids), 0.2)
+    expected = [ids[i] for i in np.argsort(-final, kind="stable")[:10]]
+    assert queue["track_id"].tolist() == expected
+    assert queue["track_id"].tolist() != player.queue(session, 0.2, mix="rule")["track_id"].tolist()
+
+
+def test_without_learned_weights_only_the_rule_mix_is_offered(player):
+    assert player.mix_kinds == ["rule"]
+    with pytest.raises(ValueError, match="learned"):
+        player.queue(first_playlist(player), 0.5, mix="learned")
+
+
+def test_search_matches_track_or_artist_name_ignoring_case_most_played_first(artifacts):
+    player = Player(artifacts)
+    tracks = artifacts.tracks
+    name = tracks.sort_values("n_occurrences").iloc[-1]["track_name"]
+    hits = player.search(name.upper()[1:-1], limit=5)
+    assert 0 < len(hits) <= 5
+    needle = name.lower()[1:-1]
+    assert all(needle in t.lower() or needle in a.lower() for t, a in zip(hits["track_name"], hits["artist_name"]))
+    assert hits["n_occurrences"].is_monotonic_decreasing
+    assert player.search("   ").empty and player.search("không-có-bài-nào-tên-thế-này").empty
+
+
+def test_a_session_from_three_picked_tracks_queues_new_tracks_and_restarts_to_them(artifacts):
+    player = Player(artifacts)
+    picked = artifacts.tracks["track_id"].iloc[[5, 50, 120]].tolist()
+    session = player.start_custom(picked)
+    assert session.tracks == tuple(picked) and session.n_seed == 3 and session.playlist_id is None
+    assert session.current == picked[-1] and player.is_valid(session)
+    queue = player.queue(session, 0.6)
+    assert len(queue) == 10 and not set(queue["track_id"]) & set(picked)
+    chosen = player.choose(session, queue["track_id"].iloc[0], 0.6)
+    assert player.restart(chosen) == session
+
+
+@pytest.mark.parametrize("picked", [[0, 1], [0, 1, 2, 3], [0, 0, 1]])
+def test_a_custom_session_needs_exactly_three_different_tracks(artifacts, picked):
+    player = Player(artifacts)
+    with pytest.raises(ValueError, match="3"):
+        player.start_custom(artifacts.tracks["track_id"].iloc[picked].tolist())
+
+
+@pytest.mark.parametrize("mix", ["rule", "learned"])
+def test_compare_puts_the_taste_only_baseline_next_to_mixnext_from_the_current_session(artifacts_v2, mix):
+    from src.rerank.generate import generate_chains
+
+    player = Player(artifacts_v2)
+    session = first_playlist(player)
+    session = player.choose(session, player.queue(session, 0.6, mix=mix)["track_id"].iloc[1], 0.6, mix=mix)
+    table = player.compare(session, 0.3, mix=mix, length=6)
+    # Chuẩn: sinh tham lam (#18) từ cả phiên hiện tại; baseline ở α = 1, MixNext ở α và loại mix đang chọn
+    taste = artifacts_v2.taste_model()
+    scorer = artifacts_v2.rule_mix() if mix == "rule" else artifacts_v2.learned_mix()
+    for name, alpha in (("baseline", 1.0), ("MixNext", 0.3)):
+        rows = table[table["playlist"] == name].sort_values("step")
+        assert rows["track_id"].tolist() == generate_chains(taste, [list(session.tracks)], scorer, alpha, length=6)[0]
+        assert rows["step"].tolist() == list(range(7)) and rows["explanation"].iloc[0] == ""
+        assert {"bpm", "energy", "camelot", "track_name"} <= set(rows.columns)
+    smooth = player.compare_smoothness(table)
+    assert set(smooth) == {"baseline", "MixNext"} and all(m.n_pairs == 6 for m in smooth.values())
+
+
+@pytest.fixture
+def app_config_v2(artifacts_v2, tmp_path, monkeypatch):
+    write_artifacts(artifacts_v2, tmp_path / "artifacts")
+    cfg_path = tmp_path / "app" / "config.toml"
+    cfg_path.parent.mkdir()
+    cfg_path.write_text("[data]\nartifacts = '../artifacts'\n", encoding="utf-8")
+    monkeypatch.setenv("MIXNEXT_CONFIG", str(cfg_path))
+    return tmp_path
+
+
+def test_switching_to_the_learned_mix_moves_alpha_to_its_chosen_value_and_reorders(app_config_v2):
+    at = run_app()
+    assert at.slider(key="alpha").value == 0.6
+    before = queue_ids(at)
+    at.radio(key="mix").set_value("learned").run()
+    assert not at.exception
+    assert at.slider(key="alpha").value == 0.2 and queue_ids(at) != before
+    at.radio(key="mix").set_value("rule").run()
+    assert at.slider(key="alpha").value == 0.6
+
+
+def test_cold_start_from_three_tracks_found_by_name(app_config_v2, artifacts_v2):
+    at = run_app()
+    at.radio(key="source").set_value("custom").run()
+    assert not at.exception and not queue_ids(at)  # chưa chọn đủ 3 bài thì chưa có hàng đợi
+    picked = artifacts_v2.tracks.sort_values("n_occurrences", ascending=False)["track_id"].head(3).tolist()
+    names = artifacts_v2.tracks.set_index("track_id")["track_name"]
+    for i, track_id in enumerate(picked):  # tìm từng bài theo tên rồi thêm vào; bài đã chọn vẫn giữ khi đổi từ khóa
+        at.text_input(key="search").input(names[track_id]).run()
+        assert at.button(key="start_custom").disabled  # chưa đủ 3 bài
+        at.multiselect(key="picked").set_value(picked[: i + 1]).run()
+    assert not at.button(key="start_custom").disabled
+    at.button(key="start_custom").click().run()
+    assert not at.exception
+    session = at.session_state["session"]
+    assert session.playlist_id is None and session.tracks == tuple(picked)
+    assert len(queue_ids(at)) == 10 and not set(queue_ids(at)) & set(picked)
+
+
+def test_the_compare_tab_shows_both_playlists_and_their_bpm_energy_chart(app_config_v2):
+    at = run_app()
+    charts = at.get("plotly_chart")
+    assert len(charts) == 2  # vòng Camelot (tab Nghe) và biểu đồ BPM/năng lượng (tab So sánh)
+    playlists = [df.value for df in at.dataframe if "playlist" in df.value.columns]
+    assert {name for df in playlists for name in df["playlist"]} == {"baseline", "MixNext"}
