@@ -38,9 +38,10 @@ App Streamlit (Demo v2, #21, #28) chạy trên laptop, không cần mạng, cầ
 
 - **Đầu vào:** một playlist test, hoặc tự chọn 3 bài tìm theo tên bài/nghệ sĩ, không cần gõ dấu (cold-start).
 - **Tab Nghe:** bài đang phát kèm vòng Camelot tô sáng các tông mix được, hàng đợi top-10 (điểm gu, điểm mix, một dòng giải thích), **tự chọn bài tiếp theo** (app không tự phát), lịch sử, quay lại, bắt đầu lại.
+- **Nghe trên Spotify:** khung phát nhúng của Spotify (`open.spotify.com/embed/track/<track_id>`, không cần API key) phát bài đang phát; nút **Nghe** ở mỗi dòng hàng đợi và ô chọn ở lịch sử nạp bài khác vào khung mà không đổi phiên. Cần mạng; chưa đăng nhập Spotify trên trình duyệt thì chỉ nghe được đoạn khoảng 30 giây. Tắt bằng công tắc **Trình phát Spotify** ở thanh bên khi demo không mạng.
 - **Điểm mix:** chuyển giữa mix theo luật và mix học; α tự về giá trị của từng loại trong `mix_params.json` (do #25 chọn), kéo α để thấy đánh đổi.
 - **Tab So sánh:** playlist baseline (chỉ theo gu) cạnh playlist MixNext, cùng nối tiếp phiên hiện tại 10 bài, kèm tỉ lệ cặp mix được và biểu đồ BPM, năng lượng theo thứ tự bài (Plotly).
-- **Nghe thử chuyển bài (#34):** crossfade 6 giây cuối bài đang phát sang 8 giây đầu một bài trong hàng đợi, bằng âm thanh tổng hợp từ BPM, tông, năng lượng (MPD không có file nhạc); và 8 bài mẫu thật của Free Music Archive (CC BY, CC BY-SA, ghi công trong `app/audio_samples/README.md`) để nghe crossfade giữa hai bài thật kèm điểm mix theo luật. Bài mẫu nằm sẵn trong repo; tạo lại bằng `python -m src.audio.samples --out app/audio_samples` (cần mạng và `pip install soundfile`, chỉ bước này cần, app thì không).
+- **Tab Nghe thử chuyển bài (#34):** crossfade giữa 8 bài mẫu thật của Free Music Archive (CC BY, CC BY-SA, ghi công trong `app/audio_samples/README.md`) kèm điểm mix theo luật, để nghe cặp điểm cao chuyển mượt và cặp điểm thấp nghe gãy. Bài mẫu nằm sẵn trong repo; tạo lại bằng `python -m src.audio.samples --out app/audio_samples` (cần mạng và `pip install soundfile`, chỉ bước này cần, app thì không). Âm thanh tổng hợp từ BPM, tông, năng lượng (`Player.transition_audio`) vẫn còn trong code nhưng không hiện trên giao diện.
 
 ```bash
 pip install -r app/requirements.txt

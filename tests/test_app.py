@@ -497,22 +497,68 @@ def test_the_config_may_name_a_folder_of_real_samples(tmp_path):
     assert load_config(cfg_path).audio_samples is None  # không bắt buộc
 
 
-def test_the_listen_tab_plays_a_transition_preview_and_real_sample_pairs(app_config):
+def test_real_sample_pairs_live_in_their_own_tab_and_the_synthetic_preview_is_gone(app_config):
     cfg = app_config / "app" / "config.toml"
     cfg.write_text("[data]\nartifacts = '../artifacts'\naudio_samples = '../samples'\n", encoding="utf-8")
     write_samples(app_config / "samples", {1: (124.0, "8A", 0.7), 2: (126.0, "8A", 0.6)})
     at = run_app()
-    audio = at.get("audio")
-    assert len(audio) == 2  # chuyển bài tổng hợp và cặp bài mẫu thật
-    first = queue_ids(at)[0]
-    assert at.selectbox(key="preview_next").value == first
-    at.selectbox(key="preview_next").set_value(queue_ids(at)[3]).run()
-    assert not at.exception and len(at.get("audio")) == 2
-
-
-def test_without_real_samples_only_the_synthetic_preview_is_shown(app_config):
-    at = run_app()
+    assert [tab.label for tab in at.tabs] == ["Nghe", "So sánh", "Nghe thử chuyển bài"]
+    assert len(at.get("audio")) == 1  # chỉ cặp bài mẫu thật; âm thanh tổng hợp đã bỏ khỏi giao diện
+    assert not any(sb.key == "preview_next" for sb in at.selectbox)
+    at.selectbox(key="sample_b").set_value(at.selectbox(key="sample_a").value).run()
     assert not at.exception and len(at.get("audio")) == 1
+
+
+def test_without_real_samples_the_transition_tab_says_how_to_add_them(app_config):
+    at = run_app()
+    assert not at.exception and len(at.get("audio")) == 0
+    assert any("python -m src.audio.samples" in c.value for c in at.caption)
+
+
+# --- Trình phát Spotify ---
+
+
+def spotify_src(at) -> str | None:
+    frames = at.get("iframe")
+    assert len(frames) <= 1, "chỉ có một khung phát"
+    return frames[0].proto.src if frames else None
+
+
+def test_spotify_embed_url_is_built_only_from_a_valid_track_id():
+    from app.ui import spotify_embed_url
+
+    assert spotify_embed_url("65KWSO41BTzyBEthvaMqGS") == "https://open.spotify.com/embed/track/65KWSO41BTzyBEthvaMqGS"
+    for bad in ("", "abc", "65KWSO41BTzyBEthvaMqG/", "../../../../evil.com/x", "65KWSO41BTzyBEthvaMqGS?autoplay=1"):
+        assert spotify_embed_url(bad) is None
+
+
+def test_the_spotify_player_starts_on_the_playing_track_and_listen_loads_a_queued_track(app_config):
+    at = run_app()
+    playing = at.session_state["session"].current
+    assert spotify_src(at).endswith(f"/embed/track/{playing}")
+
+    queued = queue_ids(at)[3]
+    at.button(key=f"listen_{queued}").click().run()
+    assert not at.exception
+    assert spotify_src(at).endswith(f"/embed/track/{queued}")
+    assert at.session_state["session"].current == playing  # nghe thử không phải là chọn: phiên không đổi
+
+    chosen = queue_ids(at)[0]
+    at.button(key=f"choose_{chosen}").click().run()
+    assert spotify_src(at).endswith(f"/embed/track/{chosen}")  # chọn bài thì khung phát theo bài đang phát mới
+
+
+def test_a_track_from_the_session_history_can_be_played(app_config):
+    at = run_app()
+    seed_first = at.session_state["session"].tracks[0]
+    at.selectbox(key="listen_history").set_value(seed_first).run()
+    assert not at.exception and spotify_src(at).endswith(f"/embed/track/{seed_first}")
+
+
+def test_the_spotify_player_can_be_turned_off_for_offline_demos(app_config):
+    at = run_app()
+    at.toggle(key="spotify").set_value(False).run()
+    assert not at.exception and spotify_src(at) is None and len(queue_ids(at)) == 10
 
 
 def test_the_sample_pair_shown_first_is_the_one_that_mixes_best(tmp_path, artifacts):
