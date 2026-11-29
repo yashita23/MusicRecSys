@@ -9,9 +9,11 @@
 }
 
 /* bỏ thanh trên và chân trang mặc định của Streamlit */
-header[data-testid="stHeader"] { background: transparent; }
+/* header cố định ở đầu trang: trong suốt nhưng không bắt cú bấm, để không đè lên hàng tab; nút của nó vẫn bấm được */
+header[data-testid="stHeader"] { background: transparent; pointer-events: none; }
+header[data-testid="stHeader"] button, header[data-testid="stHeader"] a { pointer-events: auto; }
 #MainMenu, footer { visibility: hidden; }
-.block-container { padding-top: 1.2rem; max-width: 1400px; }
+.block-container { max-width: 1400px; }
 
 /* thanh bên như thư viện nhạc */
 section[data-testid="stSidebar"] { background: #0c0c11; border-right: 1px solid var(--mx-line); }
