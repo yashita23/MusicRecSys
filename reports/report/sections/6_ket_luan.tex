@@ -25,7 +25,7 @@ Spearman giữa điểm mix học và điểm mix theo luật & 0,165 & 0,200 \\
   \item \textbf{Hành vi chứa tín hiệu chuyển bài mà luật không nắm hết.} Điểm mix học đoán bài kế tiếp tốt hơn điểm mix theo luật trên cả hai bộ (gấp khoảng 2 lần trên MPD, gấp 4,5 lần trên last.fm). Trên last.fm điểm mix học gần gấp 10 lần ngẫu nhiên, một phần vì người nghe hay nghe cả album theo thứ tự. Recall@10 của điểm mix học hơi lạc quan, vì nó được dừng sớm theo chính các cặp val dùng để đo.
   \item \textbf{Vì sao hai điểm tương quan thấp.} Trên MPD (\#24), điểm mix học phụ thuộc chủ yếu vào chênh năng lượng (Spearman $-0{,}29$), ít vào khoảng cách Camelot ($-0{,}08$) và gần như không vào lệch BPM ($-0{,}04$), trong khi luật đặt nặng BPM nhất ($-0{,}60$). Người tạo playlist giữ năng lượng liền mạch và khớp tông vừa phải; khớp nhịp là thói quen riêng của DJ. Vì vậy hai điểm bổ sung cho nhau: điểm mix theo luật cho độ mượt kiểu DJ, giải thích được; điểm mix học cho chuyển bài giống người nghe thật.
 \end{itemize}
-\canviet{A: bổ sung nhận xét về cách học điểm mix và heatmap của \#24 nếu cần}
+\paragraph{Điểm mix học đã học được gì.} Chia 200.000 cặp ngẫu nhiên trên MPD theo khoảng cách Camelot và lệch BPM (\#24): điểm mix học giảm đều theo khoảng cách Camelot (khoảng 0,67 ở 0--1 bước xuống 0,63 ở 7 bước) nhưng gần như phẳng theo lệch BPM (chênh không quá 0,01 giữa lệch $\le 3\%$ và lệch $> 20\%$), trong khi điểm mix theo luật giảm từ 0,95 xuống 0,15 theo cả hai trục. Điểm mix học cũng \emph{co cụm}: độ lệch chuẩn 0,087 so với 0,215 của luật, 80\% giá trị nằm trong 0,54--0,76. Hai điều này giải thích vì sao ở cùng một $\alpha$ điểm mix học kéo thứ hạng ít hơn luật nhiều, vì sao $\alpha$ chọn cho nó nhỏ (0,2), và vì sao nó tăng tỉ lệ cặp mix được ít: chỉ số đó đòi khớp BPM, đúng phần điểm mix học bỏ qua. Bản thân tín hiệu cũng yếu: loss chỉ thấp hơn bộ chấm đều 0,16 nat, và huấn luyện dừng vì chạm giới hạn 30 phút khi loss val vẫn giảm chậm (khoảng 0,0005 mỗi epoch). Ba đặc trưng (BPM, tông, năng lượng) nói được rất ít về bài kế tiếp trong playlist; thêm đặc trưng như danceability, valence là hướng ở mục~\ref{sec:future}.
 
 \subsection{Giá của độ mượt (B)}
 Trên test, xếp lại ALS bằng điểm mix theo luật ở $\alpha = 0{,}6$ làm NDCG@10 giảm 10,3\% (0,0969 $\to$ 0,0869) để đổi lấy tỉ lệ cặp mix được gấp 3,9 lần (5,8\% $\to$ 22,5\%), tông tương thích gấp đôi (22,1\% $\to$ 47,2\%) và lệch BPM trung bình giảm một phần ba (14,7\% $\to$ 9,7\%). Đây là cái giá đo được, không phải lỗi mô hình. Trên val mức giảm là 8,2\%, trong ngưỡng 10\% của tiêu chí thành công; trên test vượt nhẹ ngưỡng. Nhóm giữ nguyên cấu hình đã chọn trên val vì test chỉ chấm một lần, và nhận định tiêu chí thành công đạt trên val, sát ngưỡng trên test.
@@ -49,12 +49,12 @@ MixNext gợi ý bài hát tiếp theo theo hai tầng: mô hình gu sinh 100 �
 \end{enumerate}
 Hệ thống thử nghiệm là một app chạy không mạng trên laptop, có so sánh baseline với MixNext, chuyển giữa hai loại điểm mix, và cold-start từ 3 bài tự chọn.
 
-\subsection{Giới hạn và hướng phát triển (C)}
+\subsection{Giới hạn và hướng phát triển (C)}\label{sec:future}
 \paragraph{Giới hạn.}
 \begin{itemize}
   \item Chỉ số độ mượt dùng chung công thức BPM và tông với điểm mix theo luật, nên so sánh luật với các cấu hình khác có lợi cho luật theo định nghĩa.
   \item Đặc trưng âm thanh lấy từ bộ có sẵn (một BPM, một tông, một mức năng lượng cho cả bài), không tự trích từ audio (trừ 8 bài mẫu FMA, nằm ngoài danh mục gợi ý); đoạn đầu và đoạn cuối bài, nơi thực sự nối, có thể khác giá trị trung bình.
-  \item Chưa có đánh giá của người nghe thật; app chỉ nghe thử chuyển bài bằng âm thanh tổng hợp hoặc 8 bài mẫu, chưa phát được bài thật của danh mục.
+  \item Chưa có đánh giá của người nghe thật. App phát được từng bài thật của danh mục qua trình phát Spotify nhúng (cần mạng), nhưng chỉ nghe được \emph{chỗ nối} giữa hai bài với 8 bài mẫu FMA, vì app không trộn được âm thanh trong trình phát của Spotify.
   \item Mức giảm NDCG trên test (10,3\%) vượt nhẹ ngưỡng chọn trên val (8,2\%).
 \end{itemize}
 \paragraph{Hướng phát triển.}
@@ -62,5 +62,5 @@ Hệ thống thử nghiệm là một app chạy không mạng trên laptop, có
   \item \textbf{Đường cong năng lượng cho cả phiên:} không chỉ mượt từng cặp mà sinh chuỗi bám theo hình dạng năng lượng mục tiêu (khởi động, cao trào, hạ nhiệt) cho từng kịch bản như tiệc hay tập gym (\#33).
   \item \textbf{Cá nhân hóa theo người dùng dài hạn:} MPD không có ID người dùng; với lịch sử nghe như last.fm có thể học gu và cả cách nối bài riêng của từng người.
   \item \textbf{Điểm mix học dùng đủ đặc trưng} (danceability, valence, loudness\dots), khi đó không còn so ngang hàng với luật vì luật chỉ dùng BPM, tông, năng lượng (\#35).
-  \item \textbf{Phát bài thật của danh mục} với crossfade khớp nhịp (đồng bộ beat, kéo dãn thời gian) thay cho âm thanh tổng hợp hiện tại (\#34 mới làm phần nghe thử), và \textbf{khảo sát người nghe} (\#32).
+  \item \textbf{Crossfade khớp nhịp giữa bài thật của danh mục} (đồng bộ beat, kéo dãn thời gian): hiện app phát từng bài qua Spotify nhưng chỉ nghe được chỗ nối với 8 bài mẫu FMA (\#34), và \textbf{khảo sát người nghe} (\#32).
 \end{itemize}

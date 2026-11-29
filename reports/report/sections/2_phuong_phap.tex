@@ -2,17 +2,113 @@
 \section{Chi tiết phương pháp}
 \phutrach{A (2.1--2.3: hai tầng, dữ liệu, điểm mix) · B (2.4, 2.6, 2.7: mô hình gu, đánh giá, kết quả) · C (2.5: xếp lại)}
 
-\subsection{Tổng quan hệ hai tầng}
-\canviet{A: sơ đồ tầng 1 sinh 100 ứng viên theo gu, tầng 2 xếp lại theo điểm cuối $= \alpha \cdot \text{gu\_norm} + (1-\alpha) \cdot \text{điểm mix}$}
+\subsection{Tổng quan hệ hai tầng}\label{sec:overview}
+Hình~\ref{fig:overview} là luồng gợi ý cho một phiên. Tầng 1 chỉ biết gu: một mô hình học từ hành vi playlist chọn ra 100 ứng viên kèm điểm gu, bỏ mọi bài đã có trong phiên. Tầng 2 chỉ biết âm thanh: với bài đang phát $a$ (bài cuối phiên) và mỗi ứng viên $b$, một hàm điểm mix chấm xem $a$ nối sang $b$ mượt đến đâu, trong thang 0--1. Bước xếp lại (mục~\ref{sec:rerank}) chuẩn hóa điểm gu về 0--1 thành gu\_norm rồi tính
+\[
+  \text{điểm cuối}(b) = \alpha \cdot \text{gu\_norm}(b) + (1 - \alpha) \cdot \text{mix}(a, b),
+\]
+và trả top-10 làm hàng đợi. Khi người dùng chọn một bài, bài đó nối vào phiên, trở thành bài đang phát, và cả hai tầng chạy lại.
 
-\subsection{Dữ liệu và chia tập}
-\canviet{A: MPD (bản sao Kaggle) ghép bộ đặc trưng âm thanh, quy tắc lọc, độ phủ (ADR 0001); chia train/val/test theo playlist; seed 5 bài, bài đích là bài thứ 6 (ADR 0003); bộ phụ last.fm và Music4All-Onion}
+Tách hai tầng có ba lợi ích. Mô hình gu chỉ phải chấm cả danh mục 130.737 bài một lần cho mỗi phiên; điểm mix chỉ tính trên 100 ứng viên. Mọi mô hình gu và mọi loại điểm mix ghép được với nhau qua cùng một giao diện, nên so sánh có kiểm soát. Và $\alpha$ đổi được ngay mà không phải tính lại ứng viên, nên app kéo $\alpha$ tức thì.
+
+\begin{figure}[htbp]\centering
+\begin{tikzpicture}[
+    node distance=6mm and 8mm,
+    box/.style={draw, rounded corners=2pt, align=center, font=\small, inner sep=5pt, minimum height=11mm},
+    tier/.style={box, fill=black!6},
+    arr/.style={-{Latex[length=2mm]}, thick}]
+  \node[box] (seed) {Phiên nghe\\[-1pt]{\footnotesize seed 5 bài + bài đã chọn}};
+  \node[tier, right=of seed] (taste) {\textbf{Tầng 1: mô hình gu}\\[-1pt]{\footnotesize ALS (app), item2vec, SASRec}};
+  \node[box, right=of taste] (cand) {100 ứng viên\\[-1pt]{\footnotesize + điểm gu}};
+  \node[tier, below=of cand] (rerank) {\textbf{Tầng 2: xếp lại}\\[-1pt]{\footnotesize $\alpha\cdot$gu\_norm $+ (1-\alpha)\cdot$mix}};
+  \node[box, left=of rerank] (mix) {Điểm mix $(a, b)$\\[-1pt]{\footnotesize theo luật hoặc học}};
+  \node[box, left=of mix] (feat) {Đặc trưng âm thanh\\[-1pt]{\footnotesize BPM, tông, năng lượng}};
+  \node[box, below=of rerank] (queue) {Hàng đợi top-10\\[-1pt]{\footnotesize kèm giải thích}};
+  \node[box, left=of queue] (user) {Người dùng\\[-1pt]{\footnotesize chọn bài tiếp theo}};
+  \draw[arr] (seed) -- (taste);
+  \draw[arr] (taste) -- (cand);
+  \draw[arr] (cand) -- (rerank);
+  \draw[arr] (feat) -- (mix);
+  \draw[arr] (mix) -- (rerank);
+  \draw[arr] (rerank) -- (queue);
+  \draw[arr] (queue) -- (user);
+  \draw[arr] (user.south) -- ++(0,-5mm) -| node[pos=0.25, below, font=\footnotesize]{nối vào phiên} ($(seed.west)+(-6mm,0)$) -- (seed.west);
+\end{tikzpicture}
+\caption{Hệ hai tầng: tầng 1 chọn ứng viên theo gu, tầng 2 xếp lại theo điểm cuối; bài người dùng chọn nối vào phiên và cả hai tầng chạy lại.}
+\label{fig:overview}
+\end{figure}
+
+\subsection{Dữ liệu và chia tập}\label{sec:data}
+\paragraph{Nguồn.} Dữ liệu playlist là Spotify Million Playlist Dataset (MPD) \cite{mpd}: 1 triệu playlist do người dùng Spotify tạo năm 2010--2017, chia thành 1.000 file (\emph{slice}) mỗi file 1.000 playlist. Bản chính thức trên AIcrowd đã bị gỡ, nên nhóm dùng bản sao \emph{không chính thức} \path{himanshuwagh/spotify-million} trên Kaggle (JSON gốc, có \texttt{track\_uri} và thứ tự bài) (ADR 0001). MPD không có đặc trưng âm thanh, và API audio features của Spotify đã khóa với ứng dụng mới, nên nhóm ghép theo mã bài với \path{krishsharma0413/2-million-songs-from-mpd-with-audio-features}, một bộ đặc trưng làm riêng cho các bài của MPD. Giấy phép MPD cấm phân phối lại, nên dữ liệu chỉ nằm trong các Kaggle Dataset để riêng tư, không có trong repo.
+
+\paragraph{Độ phủ.} Trên mẫu 100 slice ngẫu nhiên (100.000 playlist, 6.624.113 lượt, 686.633 bài, \texttt{random\_seed} 42), 99,98\% bài và 100\% lượt có trong bộ đặc trưng. Bài \emph{dùng được} phải có tempo $> 0$, tông xác định (\texttt{key} 0--11), \texttt{mode} là 0 hoặc 1 và năng lượng trong 0--1: chiếm 99,89\% bài và 99,97\% lượt. Ghép đặc trưng vì vậy không phải điểm nghẽn.
+
+\paragraph{Đặc trưng một bài.} BPM lấy thẳng từ tempo; tông và mode được đổi sang mã Camelot (1A--12B, ví dụ Đô trưởng là 8B, La thứ là 8A), trong đó số là vị trí trên vòng quãng năm, chữ A là thứ, B là trưởng; năng lượng (energy của Spotify) giữ nguyên trong 0--1.
+
+\paragraph{Lọc.} Từ 100 slice, bỏ bài không dùng được, rồi lặp hai quy tắc đến khi ổn định: bỏ bài có dưới 5 lượt, bỏ playlist còn dưới 10 bài (Bảng~\ref{tab:build}). Mỗi playlist còn lại là một \emph{phiên}.
+\begin{table}[htbp]\centering
+\caption{Các bước lọc dữ liệu (notebook \texttt{02\_build}, \#5).}
+\label{tab:build}
+\begin{tabular}{lrrrr}
+\toprule
+Bước & Phiên & Bài & Lượt & \% lượt \\
+\midrule
+Mẫu 100 slice & 100.000 & 686.633 & 6.624.113 & 100,0 \\
+Bỏ bài không dùng được & 100.000 & 685.881 & 6.622.311 & 100,0 \\
+Vòng 1: bỏ bài $<$ 5 lượt & 99.559 & 133.298 & 5.791.273 & 87,4 \\
+Vòng 1: bỏ phiên $<$ 10 bài & 92.577 & 133.293 & 5.748.188 & 86,8 \\
+Ổn định (sau 6 vòng) & \textbf{92.406} & \textbf{130.737} & \textbf{5.737.204} & 86,6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+Ngưỡng 5 lượt bỏ 80\% số bài nhưng chỉ 13\% số lượt: phần lớn danh mục là bài chỉ xuất hiện một vài lần, mô hình gu không học được gì từ chúng. Sau lọc, mọi bài đích đều có trong train, nên không có bài đích nào ``chưa từng thấy''.
+
+\paragraph{Chia tập, seed và bài đích.} Các phiên được chia ngẫu nhiên 80/10/10 thành 73.924 phiên train, 9.241 val và 9.241 test (\texttt{random\_seed} 42). Trong mỗi phiên val và test, \emph{seed} là 5 bài đầu và \emph{bài đích} là bài thứ 6 (ADR 0003). Cách này khớp thẳng với câu hỏi ``bài kế tiếp'' và cho mỗi phiên đúng một bài đích, nên HitRate, NDCG và MRR dễ hiểu. Phiên có bài đích trùng một bài trong seed bị bỏ (29 phiên val, 35 phiên test), vì bài trong seed không bao giờ được gợi ý lại; còn lại 9.212 phiên val và 9.206 phiên test. Mỗi lần chia ghi một dấu vân tay sha256 của ba bảng, nên chạy lại ra cùng dấu vân tay nghĩa là ra đúng cùng một tập.
+
+\paragraph{Bộ phụ last.fm.} Để kiểm tra kết luận về chuyển bài không chỉ đúng với playlist sắp sẵn, nhóm dùng thêm lịch sử nghe thật của Music4All-Onion \cite{onion} (252.984.396 lượt nghe last.fm của 119.140 người, giấy phép CC BY 4.0). Phiên được cắt khi nghỉ quá 30 phút; bỏ lượt thiếu thời điểm, bỏ bài không có đặc trưng, gộp một bài phát lặp liên tiếp thành một lượt, giữ phiên từ 5 bài. Kết quả là 13.292.849 phiên trên 56.432 bài, chia 80/10/10 theo người nghe. Bộ này không có nhãn tông và năng lượng kiểu Spotify, nên tông được ước lượng từ HPCP của Essentia bằng hồ sơ tông Krumhansl \cite{krumhansl}, và năng lượng được thay bằng hạng phần trăm độ to (loudness EBU R128) trong danh mục. Bộ last.fm chỉ dùng cho phần so sánh điểm mix ở mục~\ref{sec:rule-vs-learned}, không dùng để học mô hình gu.
 
 \subsection{Điểm mix}\label{sec:mix}
+Điểm mix $\text{mix}(a, b) \in [0, 1]$ đo mức bài đang phát $a$ nối được sang ứng viên $b$, chỉ dựa vào đặc trưng âm thanh của hai bài.
+
 \subsubsection{Điểm mix theo luật}
-\canviet{A: công thức lệch BPM (xét ×2, ×½), vòng Camelot, chênh năng lượng, trọng số w}
+Ba thành phần, mỗi thành phần trong 0--1, mã hóa ba thói quen của DJ.
+\begin{itemize}
+  \item \textbf{BPM.} Lệch nhịp tương đối xét cả nhịp gấp đôi và một nửa, vì DJ ghép được bài 70 BPM với bài 140 BPM:
+  \[
+    \Delta(a, b) = \min_{k \in \{1,\, 2,\, 1/2\}} \frac{|k \cdot \text{BPM}_b - \text{BPM}_a|}{\text{BPM}_a}, \qquad
+    s_{\text{bpm}} = \min\!\left(1,\ \max\!\left(0,\ \frac{0{,}12 - \Delta}{0{,}06}\right)\right).
+  \]
+  Lệch đến 6\% thì $s_{\text{bpm}} = 1$ (mức máy DJ chỉnh tốc độ mà tai khó nhận ra), từ 12\% trở lên thì bằng 0, ở giữa giảm tuyến tính.
+  \item \textbf{Tông.} Trên vòng Camelot, hai tông \emph{tương thích} khi cùng mã, lệch một số cùng chữ (8A--9A) hoặc cùng số khác chữ (8A--8B, tức cặp trưởng--thứ song song). Cùng mã cho $s_{\text{key}} = 1$, tương thích khác mã cho 0,8, còn lại (kể cả bước chéo như 8A--9B) cho 0.
+  \item \textbf{Năng lượng.} $s_{\text{energy}} = 1 - |\text{năng lượng}_a - \text{năng lượng}_b|$, để năng lượng không nhảy đột ngột.
+\end{itemize}
+Điểm mix theo luật là tổ hợp có trọng số
+\[
+  \text{mix}_{\text{luật}}(a, b) = w_b\, s_{\text{bpm}} + w_k\, s_{\text{key}} + w_e\, s_{\text{energy}}, \qquad w_b + w_k + w_e = 1,
+\]
+mặc định $w = (0{,}4;\ 0{,}4;\ 0{,}2)$, và grid search trên val (mục~\ref{sec:results}) cũng chọn đúng bộ này. Ngưỡng 6\% và định nghĩa tông tương thích trùng với chỉ số \emph{cặp mix được} (mục~\ref{sec:eval}): luật cho điểm tối đa ở BPM và tông đúng với những cặp mà chỉ số coi là mix được.
+
 \subsubsection{Điểm mix học}
-\canviet{A: hai bộ mã hóa f\_out, f\_in, hàm mất mát InfoNCE, cặp bài liền nhau làm mẫu dương}
+Điểm mix theo luật là ý kiến của DJ. Điểm mix học trả lời câu hỏi khác: người tạo playlist thật sự nối bài thế nào? Nó không dùng mã bài, chỉ dùng đúng ba đặc trưng mà luật dùng, nên chấm được cả bài chưa xuất hiện trong playlist nào và so ngang hàng được với luật.
+
+\paragraph{Đặc trưng.} Mỗi bài thành một vector $\mathbf{x}$ 7 chiều. Với $o = \log_2(\text{BPM}/120)$ và $\theta$ là góc tông trên vòng Camelot (số Camelot $\times\, 2\pi/12$):
+\[
+  \mathbf{x} = \big(o,\ \cos 2\pi o,\ \sin 2\pi o,\ \cos\theta,\ \sin\theta,\ \text{trưởng},\ \text{năng lượng}\big).
+\]
+Cặp $(\cos 2\pi o, \sin 2\pi o)$ đưa nhịp gấp đôi và một nửa về cùng một góc như ở luật; cặp $(\cos\theta, \sin\theta)$ làm 12 và 1 liền nhau; ``trưởng'' là 1 với tông trưởng (chữ B), 0 với tông thứ.
+
+\paragraph{Hai bộ mã hóa.} Hai mạng nhỏ $f_{\text{out}}$ (cho bài đang phát) và $f_{\text{in}}$ (cho bài kế tiếp), mỗi mạng 7 $\to$ 64 $\to$ 64 $\to$ 32 với ReLU, đầu ra chuẩn hóa L2:
+\[
+  s_{\text{learn}}(a, b) = f_{\text{out}}(\mathbf{x}_a)^\top f_{\text{in}}(\mathbf{x}_b) \in [-1, 1], \qquad
+  \text{mix}_{\text{học}}(a, b) = \frac{1 + s_{\text{learn}}(a, b)}{2}.
+\]
+Dùng hai mạng khác nhau vì chuyển bài có hướng: hạ năng lượng ở cuối buổi khác với nâng năng lượng ở đầu buổi.
+
+\paragraph{Học tương phản.} Mẫu dương là các cặp bài liền nhau $(a, b^{+})$ trong playlist train (4.496.020 cặp, bỏ cặp một bài lặp lại chính nó). Với một batch $B = 1.024$ cặp, mỗi bài đang phát $a$ lấy bài kế tiếp của các cặp khác trong batch làm mẫu âm, và hàm mất mát InfoNCE \cite{infonce} với nhiệt độ $\tau = 0{,}1$ là
+\[
+  \mathcal{L} = -\log \frac{\exp\big(s_{\text{learn}}(a, b^{+}) / \tau\big)}{\sum_{j=1}^{B} \exp\big(s_{\text{learn}}(a, b_j) / \tau\big)},
+\]
+bỏ những mẫu âm trùng bài với $b^{+}$. Học bằng AdamW (tốc độ học $10^{-3}$, weight decay $10^{-4}$), theo dõi loss trên 50.000 cặp val cố định để chọn epoch, giới hạn 30 phút. Loss val giảm từ 7,413 (chưa học) xuống 6,769 ở epoch 27; mức của một bộ chấm đều là $\ln 1.024 \approx 6{,}931$. Recall@10 trong batch trên cặp val là 0,035, gấp 3,6 lần ngẫu nhiên (0,0098). Trọng số được học bằng PyTorch rồi xuất ra file numpy, nên app tính lại điểm mix học bằng vài phép nhân ma trận mà không cần PyTorch.
 
 \subsection{Baseline và mô hình gu}\label{sec:taste}
 Mọi mô hình học trên các phiên train và trả về 100 ứng viên kèm điểm gu, không bao giờ gợi ý lại một bài đã có trong phiên. Hai baseline và ba mô hình gu dùng chung giao diện đó (\texttt{src/models/}).

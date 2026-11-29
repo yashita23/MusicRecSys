@@ -9,3 +9,4 @@ Tài liệu nộp và hình, bảng kết quả cho báo cáo và slide (spec §
 - `ablation.csv`: ablation điểm mix theo luật trên test (#27, notebook 17): bỏ lần lượt BPM, tông, năng lượng (chuẩn hóa lại w, giữ α của #25), kèm hai dòng mốc ALS không mix và đủ luật; trung bình ± độ lệch chuẩn qua 3 lần chạy.
 - `demo_script.md`: kịch bản demo 5 phút (#28): playlist chọn trước, thao tác, ý cần nói, ảnh chụp cần lưu vào `report/img/`.
 - `slides.md`: slide trình bày 15 phút (#30): link deck, dàn ý bấm giờ theo người nói A/B/C, checklist tập dượt và video demo dự phòng.
+- `report.pdf`: báo cáo bài tập lớn 6 mục (#29), biên dịch từ `report/` (xem `report/README.md`).

@@ -32,7 +32,7 @@ XeLaTeX, cùng font với `../proposal.tex`:
 
 ```
 cd reports/report
-tectonic report.tex
+tectonic -o .. report.tex      # ghi bản nộp ra reports/report.pdf
 ```
 
 Hoặc nén thư mục `reports/report/`, upload lên Overleaf (New Project → Upload Project), main file `report.tex`, Menu → Compiler: XeLaTeX.

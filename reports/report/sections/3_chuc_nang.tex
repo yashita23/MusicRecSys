@@ -8,7 +8,8 @@ MixNext có một app Streamlit dạng trình phát nhạc, chạy trên laptop,
 App cần Python 3.11 trở lên và đọc mọi dữ liệu từ thư mục \texttt{artifacts/}, do notebook 14 trên Kaggle xuất ra (\texttt{python -m src.export\_artifacts}). Thư mục này gồm danh mục 130.729 bài kèm tên bài, nghệ sĩ, BPM, mã Camelot, năng lượng; vector bài của ALS; 100 playlist test mẫu; cấu hình mix do grid search chọn (\texttt{mix\_params.json}); và trọng số numpy của điểm mix học. Tổng dung lượng 145 MB.
 \begin{verbatim}
 pip install -r app/requirements.txt
-streamlit run app/main.py      # ở thư mục gốc, rồi mở http://localhost:8501
+streamlit run app/main.py   # ở thư mục gốc repo
+# rồi mở http://localhost:8501
 \end{verbatim}
 Mọi phép tính lúc chạy chỉ dùng numpy và pandas: vector phiên, top-100 ứng viên, điểm mix theo luật, điểm mix học (hai mạng nhỏ đã xuất trọng số ra numpy) và xếp lại. Trên artifacts thật, mở app lần đầu mất khoảng 2,4 giây (đọc vector); đổi $\alpha$, đổi loại điểm mix, chọn bài hay tìm bài chỉ mất 0,1--0,2 giây.
 
