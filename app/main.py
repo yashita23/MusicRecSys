@@ -27,7 +27,9 @@ import streamlit as st  # noqa: E402
 
 from app.charts import camelot_wheel, profile_chart  # noqa: E402
 from app.config import DEFAULT_CONFIG, AppConfig, load_config  # noqa: E402
-from app.player import BASELINE, LEARNED, MIXNEXT, N_CUSTOM_SEED, RULE, Player, Session  # noqa: E402
+from app.player import (  # noqa: E402
+    BASELINE, CHAIN_LENGTH, MIX_LABELS, MIXNEXT, N_CUSTOM_SEED, PLAYLIST_LABELS, Player,
+)
 
 BUILD_COMMANDS = (
     "python -m src.export_artifacts --input <thư mục Kaggle đã tải> --out artifacts   # bản thật (#20)\n"
@@ -37,7 +39,6 @@ BUILD_COMMANDS = (
 QUEUE_COLUMNS = (("#", 0.4), ("Bài", 3.2), ("BPM", 0.8), ("Camelot", 0.8), ("Năng lượng", 0.9), ("Điểm gu", 0.8),
                  ("Điểm mix", 0.8), ("Điểm cuối", 0.8), ("Giải thích", 4.0), ("", 0.8))
 WIDTHS = [width for _, width in QUEUE_COLUMNS]
-MIX_LABELS = {RULE: "Mix theo luật (DJ)", LEARNED: "Mix học (từ playlist thật)"}
 SOURCE_PLAYLIST, SOURCE_CUSTOM = "playlist", "custom"
 SOURCE_LABELS = {SOURCE_PLAYLIST: "Playlist test", SOURCE_CUSTOM: f"Tự chọn {N_CUSTOM_SEED} bài"}
 CHAIN_COLUMNS = ["playlist", "step", "track_name", "artist_name", "bpm", "camelot", "energy", "explanation"]
@@ -62,9 +63,9 @@ def load_player(cfg: AppConfig, modified: tuple[int, ...]) -> Player:
 
 @st.cache_data(max_entries=32)
 def compare(_player: Player, tracks: tuple[str, ...], alpha: float, mix: str, modified: tuple[int, ...]) -> pd.DataFrame:
-    """Hai playlist của tab So sánh; nhớ theo phiên, α, loại mix (và artifacts) để chọn bài ở tab Nghe không tính lại."""
+    """Hai playlist của tab So sánh; nhớ theo bộ bài, α, loại mix (và artifacts) để chọn bài ở tab Nghe không tính lại."""
     del modified
-    return _player.compare(Session(None, tracks, len(tracks)), alpha, mix=mix)
+    return _player.compare_tracks(tracks, alpha, mix=mix)
 
 
 def stop_with_error(message: str) -> None:
@@ -95,7 +96,7 @@ except ValueError as err:  # artifacts sai định dạng (load_artifacts kiểm
 
 
 def reset_alpha() -> None:
-    """Đổi loại điểm mix thì α về giá trị #25 chọn cho loại đó (luật 0,6; mix học 0,2)."""
+    """Đổi loại điểm mix thì α về giá trị của loại đó trong mix_params.json (#25 chọn)."""
     st.session_state["alpha"] = player.default_alpha_for(st.session_state["mix"])
 
 
@@ -109,28 +110,29 @@ with st.sidebar:
     current = st.session_state.get("session")
     if source == SOURCE_PLAYLIST:
         playlist = st.selectbox("Playlist (phiên test)", player.playlists, format_func=lambda s: f"Playlist {s}", key="playlist")
-        if current is None or current.playlist_id != playlist or not player.is_valid(current):  # đổi playlist hoặc artifacts
-            st.session_state["session"] = player.start(playlist)
+        st.session_state["session"] = player.session_for_playlist(current, playlist)
     else:
-        query = st.text_input("Tìm bài theo tên bài hoặc nghệ sĩ", key="search")
-        kept = [t for t in st.session_state.get("picked_ids", []) if player.has_track(t)]  # bài đã chọn ở lần trước
-        options = list(dict.fromkeys([*kept, *player.search(query)["track_id"]]))  # giữ bài đã chọn khi đổi từ khóa
+        query = st.text_input("Tìm bài theo tên bài hoặc nghệ sĩ (không cần dấu)", key="search")
+        # picked_ids: id các bài đã chọn ở lần chạy trước (giá trị của ô chọn trong session_state có thể là nhãn hiển thị)
+        options = player.search_options(query, st.session_state.get("picked_ids", []))
         picked = st.multiselect(f"Chọn đúng {N_CUSTOM_SEED} bài (bài cuối là bài đang phát)", options,
                                 format_func=track_label, max_selections=N_CUSTOM_SEED, key="picked")
         st.session_state["picked_ids"] = list(picked)
         if st.button(f"Bắt đầu với {N_CUSTOM_SEED} bài này", key="start_custom", disabled=len(picked) != N_CUSTOM_SEED,
                      width="stretch"):
             st.session_state["session"] = player.start_custom(picked)
-        elif current is not None and (current.playlist_id is not None or not player.is_valid(current)):
-            del st.session_state["session"]  # vừa chuyển từ playlist test sang, hoặc artifacts đổi
-    kinds = player.mix_kinds
-    if st.session_state.get("mix") not in kinds:  # lần đầu, hoặc artifacts mới không còn mix học
-        st.session_state["mix"] = RULE
-        st.session_state["alpha"] = player.default_alpha_for(RULE)
-    mix = st.radio("Điểm mix", kinds, format_func=MIX_LABELS.get, key="mix", on_change=reset_alpha,
+        else:
+            custom = player.custom_session(current)
+            if custom is None:
+                st.session_state.pop("session", None)  # vừa chuyển từ playlist test sang, hoặc artifacts đổi
+    if st.session_state.get("mix") != player.resolve_mix(st.session_state.get("mix")):  # lần đầu, hoặc hết mix học
+        st.session_state["mix"] = player.resolve_mix(None)
+        st.session_state["alpha"] = player.default_alpha_for(st.session_state["mix"])
+    mix = st.radio("Điểm mix", player.mix_kinds, format_func=MIX_LABELS.get, key="mix", on_change=reset_alpha,
                    help="Mix theo luật: lệch BPM, vòng Camelot, chênh năng lượng. Mix học: học từ các cặp bài liền nhau trong playlist thật.")
     alpha = st.slider("α", 0.0, 1.0, step=0.05, key="alpha", help="α = 1: chỉ theo điểm gu. α = 0: chỉ theo điểm mix.")
-    st.caption(f"← mix mượt · đúng gu → (α #25 chọn: {decimal(player.default_alpha_for(mix))})")
+    note = "" if player.has_own_alpha(mix) else "; mix học chưa có α riêng, dùng α của luật"
+    st.caption(f"← mix mượt · đúng gu → (α trong mix_params.json: {decimal(player.default_alpha_for(mix))}{note})")
     if "session" in st.session_state:
         back, restart = st.columns(2)
         if back.button("Quay lại", key="back", width="stretch"):
@@ -198,16 +200,16 @@ with listen:
     )
 
 with comparison:
-    st.caption(f"Cùng nối tiếp phiên hiện tại 10 bài: baseline chỉ theo gu (α = 1), MixNext theo α = {decimal(alpha)} và "
-               f"{MIX_LABELS[mix].lower()}. Bài 0 là bài đang phát.")
+    st.caption(f"Cùng nối tiếp phiên hiện tại {CHAIN_LENGTH} bài: baseline chỉ theo gu (α = 1), MixNext theo "
+               f"α = {decimal(alpha)} và {MIX_LABELS[mix].lower()}. Bài 0 là bài đang phát.")
     table = compare(player, session.tracks, alpha, mix, modified)
     smooth = player.compare_smoothness(table)
     for col, name in zip(st.columns(2), (BASELINE, MIXNEXT)):
         with col:
-            st.subheader("Baseline (chỉ theo gu)" if name == BASELINE else "MixNext")
+            st.subheader(PLAYLIST_LABELS[name])
             m = smooth[name]
             a, b, c = st.columns(3)
-            a.metric("Cặp mix được", f"{m.mixable_pct:.0f}%")
+            a.metric("Tỉ lệ cặp mix được", f"{m.mixable_pct:.0f}%")
             b.metric("Tông tương thích", f"{m.key_compatible_pct:.0f}%")
             c.metric("Lệch BPM TB", f"{m.bpm_delta_pct:.1f}%")
             st.dataframe(table.loc[table["playlist"] == name, CHAIN_COLUMNS], hide_index=True, column_config=CHAIN_CONFIG)

@@ -3,7 +3,10 @@ theo thứ tự bài cho playlist baseline và playlist MixNext."""
 from __future__ import annotations
 
 import numpy as np
+import plotly.graph_objects as go
+from plotly.subplots import make_subplots
 
+from app.player import BASELINE, MIXNEXT
 from src.features.camelot import compatible_keys, parse_camelot, same_key
 
 CAMELOT_CODES = tuple(f"{n}{letter}" for letter in "BA" for n in range(1, 13))  # vòng ngoài B (trưởng), vòng trong A (thứ)
@@ -21,7 +24,7 @@ def camelot_wheel_states(current: str) -> dict[str, str]:
 
 
 COLORS = {CURRENT: "#c0504d", COMPATIBLE: "#f2b134", OTHER: "#e6e6e6"}
-PLAYLIST_COLORS = {"baseline": "#7f7f7f", "MixNext": "#c0504d"}
+PLAYLIST_COLORS = {BASELINE: "#7f7f7f", MIXNEXT: "#c0504d"}
 
 
 def _angle(number: int) -> int:
@@ -32,8 +35,6 @@ def _angle(number: int) -> int:
 def camelot_wheel(current: str):
     """Vòng Camelot (Plotly): 12 số quanh vòng, vòng ngoài B (trưởng), vòng trong A (thứ); tô tông đang phát và các tông
     mix được."""
-    import plotly.graph_objects as go
-
     states = camelot_wheel_states(current)
     fig = go.Figure()
     for letter, base in (("A", 1.0), ("B", 2.0)):  # mỗi vòng một lớp cột, A trong, B ngoài
@@ -57,9 +58,6 @@ def camelot_wheel(current: str):
 
 def profile_chart(compare):
     """BPM và năng lượng theo thứ tự bài (step) của playlist baseline và MixNext, hai biểu đồ chồng nhau (Plotly)."""
-    from plotly.subplots import make_subplots
-    import plotly.graph_objects as go
-
     fig = make_subplots(rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.08, subplot_titles=("BPM", "Năng lượng"))
     for name, rows in compare.groupby("playlist", sort=False):
         rows = rows.sort_values("step")

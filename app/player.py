@@ -7,7 +7,9 @@ trong artifacts/ (SessionVectorTaste), rồi xếp lại theo α bằng rerank v
 from __future__ import annotations
 
 import threading
+import unicodedata
 from collections import OrderedDict
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -25,9 +27,17 @@ from src.rerank.generate import CHAIN_LENGTH, generate_chains
 TRACK_INFO = ["track_id", "track_name", "artist_name", "bpm", "camelot", "energy"]
 RULE, LEARNED = "rule", "learned"  # loại điểm mix người dùng chọn trong app
 BASELINE, MIXNEXT = "baseline", "MixNext"  # hai playlist của phần so sánh (spec §8 mục 4)
+PLAYLIST_LABELS = {BASELINE: "Baseline (chỉ theo gu)", MIXNEXT: "MixNext"}
+MIX_LABELS = {RULE: "Mix theo luật (DJ)", LEARNED: "Mix học (từ playlist thật)"}
 CACHE_SESSIONS = 64  # số phiên giữ sẵn ứng viên: kéo α hay quay lại không phải tính lại
 N_CUSTOM_SEED = 3    # cold-start: người dùng tự chọn đúng 3 bài làm seed (#28, spec §8 mục 5)
 SEARCH_LIMIT = 20
+
+
+def fold(text: str) -> str:
+    """Chữ thường, bỏ dấu (é → e, đ → d): gõ "beyonce" hay "dem trang" vẫn tìm ra "Beyoncé", "Đêm Trăng"."""
+    decomposed = unicodedata.normalize("NFKD", text.lower().replace("đ", "d"))
+    return "".join(ch for ch in decomposed if not unicodedata.combining(ch))
 
 
 @dataclass(frozen=True)
@@ -65,6 +75,8 @@ class Player:
         self._mixes: dict[str, MixScorer] = {RULE: artifacts.rule_mix(), **({LEARNED: learned} if learned else {})}
         self._info = artifacts.tracks[TRACK_INFO].set_index("track_id", drop=False)
         self._features = TrackFeatures.from_tracks(artifacts.tracks)
+        # tên bài và nghệ sĩ đã bỏ dấu, chữ thường: tìm kiếm chỉ so chuỗi, không chuẩn hóa lại 130 nghìn bài mỗi lần gõ
+        self._search_text = (artifacts.tracks["track_name"] + "\n" + artifacts.tracks["artist_name"]).map(fold)
         self._seeds = artifacts.demo.set_index("session_id")["seed_track_ids"].map(tuple)
         self._candidates: OrderedDict[tuple[str, ...], tuple[list[str], np.ndarray]] = OrderedDict()
         self._lock = threading.Lock()  # Player dùng chung giữa các tab (st.cache_resource)
@@ -79,14 +91,17 @@ class Player:
         return sorted(int(sid) for sid in self._seeds.index)
 
     @property
-    def default_alpha(self) -> float:
-        """α của mix theo luật trong mix_params.json (#19, #25 ghi)."""
-        return self._artifacts.mix_params.rule_alpha
-
-    @property
     def mix_kinds(self) -> list[str]:
         """Các loại điểm mix có thể chọn: luôn có mix theo luật, mix học nếu artifacts/ có trọng số (#23)."""
         return list(self._mixes)
+
+    def resolve_mix(self, mix: str | None) -> str:
+        """Loại mix dùng được: mix học chỉ khi artifacts/ có trọng số, không thì (và lần đầu) là mix theo luật."""
+        return mix if mix in self._mixes else RULE
+
+    def has_own_alpha(self, mix: str) -> bool:
+        """mix_params.json có α riêng cho loại mix này (mix học chưa có thì dùng tạm α của luật)."""
+        return mix != LEARNED or self._artifacts.mix_params.learned_alpha is not None
 
     def default_alpha_for(self, mix: str) -> float:
         """α #25 chọn cho từng loại mix (mix_params.json); mix học chưa có α riêng thì dùng α của luật."""
@@ -120,15 +135,30 @@ class Player:
         return Session(playlist_id, tuple(seed), len(seed))
 
     def search(self, query: str, limit: int = SEARCH_LIMIT) -> pd.DataFrame:
-        """Bài có tên bài hoặc tên nghệ sĩ chứa query (không phân biệt hoa thường), nhiều lượt nghe trước, tối đa limit."""
-        needle = query.strip().lower()
+        """Bài có tên bài hoặc tên nghệ sĩ chứa query (không phân biệt hoa thường, không phân biệt dấu), nhiều lượt nghe
+        trước, tối đa limit."""
+        needle = fold(query.strip())
         tracks = self._artifacts.tracks
         if not needle:
             return tracks.iloc[0:0][[*TRACK_INFO, "n_occurrences"]]
-        hit = (tracks["track_name"].str.lower().str.contains(needle, regex=False)
-               | tracks["artist_name"].str.lower().str.contains(needle, regex=False))
-        found = tracks.loc[hit, [*TRACK_INFO, "n_occurrences"]]
+        found = tracks.loc[self._search_text.str.contains(needle, regex=False), [*TRACK_INFO, "n_occurrences"]]
         return found.sort_values(["n_occurrences", "track_id"], ascending=[False, True], kind="stable").head(limit)
+
+    def search_options(self, query: str, kept: Sequence[str]) -> list[str]:
+        """Lựa chọn cho ô chọn bài cold-start: các bài đã chọn trước (còn trong danh mục) rồi kết quả tìm query, không trùng."""
+        return list(dict.fromkeys([*(t for t in kept if t in self._info.index), *self.search(query)["track_id"]]))
+
+    def session_for_playlist(self, current: Session | None, playlist_id: int) -> Session:
+        """Phiên khi đầu vào là playlist test: giữ phiên hiện tại nếu cùng playlist và còn hợp lệ, không thì bắt đầu lại."""
+        if current is not None and current.playlist_id == playlist_id and self.is_valid(current):
+            return current
+        return self.start(playlist_id)
+
+    def custom_session(self, current: Session | None) -> Session | None:
+        """Phiên khi đầu vào là tự chọn bài: phiên cold-start hiện tại nếu còn hợp lệ, None nếu chưa có (chờ chọn 3 bài)."""
+        if current is not None and current.playlist_id is None and self.is_valid(current):
+            return current
+        return None
 
     def start_custom(self, track_ids: list[str]) -> Session:
         """Phiên cold-start từ đúng N_CUSTOM_SEED bài khác nhau người dùng tự chọn, theo thứ tự chọn (bài cuối đang phát)."""
@@ -141,9 +171,6 @@ class Player:
 
     def now_playing(self, session: Session) -> pd.Series:
         return self.track(session.current)
-
-    def has_track(self, track_id: str) -> bool:
-        return track_id in self._info.index
 
     def track(self, track_id: str) -> pd.Series:
         """Thông tin một bài: track_id, tên bài, nghệ sĩ, BPM, Camelot, năng lượng."""
@@ -201,10 +228,14 @@ class Player:
         """Playlist baseline (chỉ theo gu, α = 1) cạnh playlist MixNext (α và loại mix đang chọn), mỗi playlist là chuỗi
         tham lam length bài (#18) nối tiếp phiên hiện tại; step 0 là bài đang phát. Cột playlist, step, thông tin bài,
         explanation."""
+        return self.compare_tracks(session.tracks, alpha, mix, length)
+
+    def compare_tracks(self, tracks: Sequence[str], alpha: float, mix: str = RULE, length: int = CHAIN_LENGTH) -> pd.DataFrame:
+        """Như compare, nhận thẳng các bài của phiên (để app nhớ kết quả theo bộ bài)."""
         scorer = self._mix(mix)
         parts = []
         for name, a in ((BASELINE, 1.0), (MIXNEXT, alpha)):
-            chain = generate_chains(self._taste, [list(session.tracks)], scorer, a, length=length)[0]
+            chain = generate_chains(self._taste, [list(tracks)], scorer, a, length=length)[0]
             parts.append(self._chain_table(chain).assign(playlist=name))
         return pd.concat(parts, ignore_index=True)
 

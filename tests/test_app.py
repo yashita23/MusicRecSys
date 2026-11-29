@@ -176,7 +176,7 @@ def test_player_reads_an_artifacts_folder(artifacts, tmp_path):
     write_artifacts(artifacts, tmp_path)
     player = Player.from_dir(tmp_path)
     assert player.playlists == sorted(artifacts.demo["session_id"].tolist())
-    assert player.default_alpha == artifacts.mix_params.rule_alpha
+    assert player.default_alpha_for("rule") == artifacts.mix_params.rule_alpha
 
 
 APP = Path(__file__).resolve().parents[1] / "app" / "main.py"
@@ -388,3 +388,45 @@ def test_the_compare_tab_shows_both_playlists_and_their_bpm_energy_chart(app_con
     assert len(charts) == 2  # vòng Camelot (tab Nghe) và biểu đồ BPM/năng lượng (tab So sánh)
     playlists = [df.value for df in at.dataframe if "playlist" in df.value.columns]
     assert {name for df in playlists for name in df["playlist"]} == {"baseline", "MixNext"}
+
+
+def test_search_ignores_accents_like_typing_beyonce_without_the_e_acute():
+    fake = make_fake_dataset(n_sessions=200, n_tracks=400, random_seed=7)
+    tracks = fake.tracks.copy()
+    tracks.loc[tracks.index[0], ["track_name", "artist_name"]] = ["Crazy In Love", "Beyoncé"]
+    tracks.loc[tracks.index[1], ["track_name", "artist_name"]] = ["Đêm Trăng", "Mỹ Tâm"]
+    vectors, index = fake.embeddings["fake"]
+    player = Player(build_artifacts(tracks, vectors, index["track_id"], model="fake", decay=DECAY,
+                                    demo=demo_playlists(fake.eval_targets, n=5)))
+    assert player.search("beyonce")["artist_name"].tolist() == ["Beyoncé"]
+    assert player.search("dem trang")["track_name"].tolist() == ["Đêm Trăng"]
+    assert player.search("MỸ TÂM")["artist_name"].tolist() == ["Mỹ Tâm"]
+
+
+def test_search_options_keep_earlier_picks_first_then_new_hits(artifacts):
+    player = Player(artifacts)
+    picked = artifacts.tracks["track_id"].iloc[[3, 7]].tolist()
+    hits = player.search(artifacts.tracks["track_name"].iloc[11])["track_id"].tolist()
+    options = player.search_options(artifacts.tracks["track_name"].iloc[11], [*picked, "không-có-bài-này"])
+    assert options[:2] == picked and set(hits) <= set(options) and len(options) == len(set(options))
+    assert "không-có-bài-này" not in options
+
+
+def test_the_session_follows_the_chosen_input(artifacts):
+    player = Player(artifacts)
+    a, b = player.playlists[:2]
+    session = player.session_for_playlist(None, a)
+    assert session == player.start(a)
+    moved = player.choose(session, player.queue(session, 0.5)["track_id"].iloc[0], 0.5)
+    assert player.session_for_playlist(moved, a) == moved          # cùng playlist: giữ các bài đã chọn
+    assert player.session_for_playlist(moved, b) == player.start(b)  # đổi playlist: bắt đầu playlist mới
+    assert player.custom_session(moved) is None                    # vừa chuyển sang tự chọn: chưa có phiên
+    custom = player.start_custom(artifacts.tracks["track_id"].iloc[[1, 2, 3]].tolist())
+    assert player.custom_session(custom) == custom
+    assert player.session_for_playlist(custom, a) == player.start(a)
+
+
+def test_an_unavailable_mix_falls_back_to_the_rule(artifacts, artifacts_v2):
+    assert Player(artifacts).resolve_mix("learned") == "rule" and Player(artifacts).resolve_mix(None) == "rule"
+    assert Player(artifacts_v2).resolve_mix("learned") == "learned"
+    assert Player(artifacts).has_own_alpha("learned") is False and Player(artifacts_v2).has_own_alpha("learned") is True

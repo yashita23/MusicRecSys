@@ -34,9 +34,9 @@ python -m src.data.fake --out data/fake   # dữ liệu giả theo data-contract
 
 App Streamlit (Demo v2, #21, #28) chạy trên laptop, không cần mạng, cần Python 3.11+ và không cần torch. App đọc `artifacts/` (#20):
 
-- **Đầu vào:** một playlist test, hoặc tự chọn 3 bài tìm theo tên bài/nghệ sĩ (cold-start).
+- **Đầu vào:** một playlist test, hoặc tự chọn 3 bài tìm theo tên bài/nghệ sĩ, không cần gõ dấu (cold-start).
 - **Tab Nghe:** bài đang phát kèm vòng Camelot tô sáng các tông mix được, hàng đợi top-10 (điểm gu, điểm mix, một dòng giải thích), **tự chọn bài tiếp theo** (app không tự phát), lịch sử, quay lại, bắt đầu lại.
-- **Điểm mix:** chuyển giữa mix theo luật và mix học; α tự về giá trị #25 chọn cho từng loại (0,6 và 0,2), kéo α để thấy đánh đổi.
+- **Điểm mix:** chuyển giữa mix theo luật và mix học; α tự về giá trị của từng loại trong `mix_params.json` (do #25 chọn), kéo α để thấy đánh đổi.
 - **Tab So sánh:** playlist baseline (chỉ theo gu) cạnh playlist MixNext, cùng nối tiếp phiên hiện tại 10 bài, kèm tỉ lệ cặp mix được và biểu đồ BPM, năng lượng theo thứ tự bài (Plotly).
 
 ```bash
