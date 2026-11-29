@@ -10,9 +10,11 @@ không mạng, không cần gói mới.
 2. Chỉ lấy bài có giấy phép cho phép chỉnh sửa (CC BY, CC BY-SA, CC0, public domain; không NonCommercial, không
    NoDerivatives), mỗi thể loại một bài trước khi lặp thể loại.
 3. Mỗi bài: lấy `seconds` giây ở giữa đoạn 30 giây, mono 22.050 Hz, WAV 16-bit; ước lượng BPM và tông Camelot
-   (src/audio/analyze.py); energy là hạng phần trăm độ to (RMS) trong các bài mẫu, như energy thay thế của last.fm.
-4. samples.json ghi tên bài, nghệ sĩ, thể loại, giấy phép và nguồn của từng bài; README.md trong cùng thư mục là
-   phần ghi công đọc được, sinh từ cùng dữ liệu.
+   (src/audio/analyze.py); energy là energy thay thế (GLOSSARY): hạng phần trăm độ to trong các bài mẫu, ở đây đo
+   bằng RMS (dBFS) chứ không phải LUFS như last.fm, nhưng chỉ dùng thứ tự to/nhỏ nên hạng như nhau.
+4. samples.json ghi tên bài, nghệ sĩ, thể loại, link trang bài, giấy phép và link giấy phép (từ raw_tracks.csv) của
+   từng bài; README.md trong cùng thư mục là phần ghi công đọc được, sinh từ cùng dữ liệu (src/audio/clips.py).
+App chỉ đọc kết quả qua src/audio/clips.py, không import module này.
 """
 from __future__ import annotations
 
@@ -29,15 +31,15 @@ import numpy as np
 import pandas as pd
 
 from src.audio.analyze import estimate_bpm, estimate_camelot
-from src.audio.crossfade import read_wav, to_wav
+from src.audio.clips import CREDITS_FILE, INDEX_FILE, SAMPLE_COLUMNS, credits
+from src.audio.crossfade import to_wav
 from src.audio.synth import SR
 from src.features.onion import energy_proxy
 
 FMA_SMALL_URL = "https://os.unil.cloud.switch.ch/fma/fma_small.zip"
 FMA_METADATA_URL = "https://os.unil.cloud.switch.ch/fma/fma_metadata.zip"
 TRACKS_MEMBER = "fma_metadata/tracks.csv"
-INDEX_FILE = "samples.json"
-CREDITS_FILE = "README.md"
+RAW_TRACKS_MEMBER = "fma_metadata/raw_tracks.csv"  # có link trang bài và link giấy phép
 N_SAMPLES = 8
 SECONDS = 20.0
 SOURCE = "Free Music Archive, bộ fma_small (Defferrard và cộng sự, ISMIR 2017), https://github.com/mdeff/fma"
@@ -129,6 +131,12 @@ def select_tracks(meta: pd.DataFrame, n: int = N_SAMPLES) -> pd.DataFrame:
     return picked.drop(columns="turn").reset_index(drop=True)
 
 
+def read_track_links(source) -> pd.DataFrame:
+    """raw_tracks.csv của FMA → track_id, url (trang bài), license_url (văn bản giấy phép), để ghi công đủ theo CC BY."""
+    raw = pd.read_csv(source, usecols=["track_id", "track_url", "license_url"], low_memory=False)
+    return raw.rename(columns={"track_url": "url"}).astype({"track_id": int})
+
+
 def member_path(track_id: int) -> str:
     """Đường dẫn của bài trong fma_small.zip: fma_small/<3 chữ số đầu>/<track_id 6 chữ số>.mp3."""
     tid = f"{int(track_id):06d}"
@@ -171,9 +179,12 @@ def prepare(out_dir: str | Path, n: int = N_SAMPLES, open_metadata: Callable[[],
     """Chọn n bài, ghi <track_id>.wav và samples.json vào out_dir; trả về bảng bài mẫu (không có cột audio)."""
     open_metadata = open_metadata or (lambda: http_range_file(FMA_METADATA_URL))
     open_audio = open_audio or (lambda: http_range_file(FMA_SMALL_URL))
-    with zipfile.ZipFile(open_metadata()) as z, z.open(TRACKS_MEMBER) as f:
-        meta = read_tracks_metadata(io.TextIOWrapper(f, encoding="utf-8"))
-    picked = select_tracks(meta, n)
+    with zipfile.ZipFile(open_metadata()) as z:
+        with z.open(TRACKS_MEMBER) as f:
+            meta = read_tracks_metadata(io.TextIOWrapper(f, encoding="utf-8"))
+        with z.open(RAW_TRACKS_MEMBER) as f:
+            links = read_track_links(io.TextIOWrapper(f, encoding="utf-8"))
+    picked = select_tracks(meta, n).merge(links, on="track_id", how="left")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     rows = []
@@ -188,50 +199,16 @@ def prepare(out_dir: str | Path, n: int = N_SAMPLES, open_metadata: Callable[[],
             (out / file).write_bytes(to_wav(clip, SR))
             rows.append({"track_id": int(track.track_id), "file": file, "title": str(track.title),
                          "artist": str(track.artist), "genre": str(track.genre), "license": str(track.license),
-                         "source": SOURCE, "url": f"https://freemusicarchive.org/search?quicksearch={track.track_id}",
+                         "license_url": str(track.license_url), "url": str(track.url), "source": SOURCE,
                          "bpm": round(estimate_bpm(clip, SR), 1), "camelot": estimate_camelot(clip, SR),
                          "rms_db": float(20 * np.log10(np.sqrt(np.mean(clip.astype(float) ** 2)) + 1e-12))})
             log(f"{track.track_id}: {track.title} · {track.artist} ({track.license})")
     table = pd.DataFrame(rows)
     table["energy"] = energy_proxy(table["rms_db"]).round(3)
-    table = table.drop(columns="rms_db")
+    table = table[SAMPLE_COLUMNS]
     (out / INDEX_FILE).write_text(json.dumps(table.to_dict("records"), ensure_ascii=False, indent=2), encoding="utf-8")
-    (out / CREDITS_FILE).write_text(credits(table, seconds), encoding="utf-8")
+    (out / CREDITS_FILE).write_text(credits(table, seconds, SOURCE), encoding="utf-8")
     return table
-
-
-def credits(table: pd.DataFrame, seconds: float = SECONDS) -> str:
-    """README ghi công cho thư mục bài mẫu: mỗi bài một dòng tên bài, nghệ sĩ, thể loại, giấy phép."""
-    lines = [
-        "# Bài mẫu thật cho nghe thử chuyển bài (#34)",
-        "",
-        f"Mỗi file là {seconds:.0f} giây ở giữa một bài của {SOURCE}, đổi sang mono 22.050 Hz. Chỉ lấy bài có giấy phép "
-        "cho phép chỉnh sửa (CC BY, CC BY-SA, CC0, public domain). BPM và tông Camelot trong `samples.json` là ước lượng "
-        "từ audio (`src/audio/analyze.py`), năng lượng là hạng độ to trong các bài mẫu.",
-        "",
-        "Tạo lại: `python -m src.audio.samples --out app/audio_samples` (cần mạng và gói soundfile).",
-        "",
-        "| track_id (FMA) | Bài | Nghệ sĩ | Thể loại | Giấy phép |",
-        "| --- | --- | --- | --- | --- |",
-    ]
-    lines += [f"| {r.track_id} | {r.title} | {r.artist} | {r.genre} | {r.license} |" for r in table.itertuples()]
-    return "\n".join(lines) + "\n"
-
-
-def load_samples(folder: str | Path | None) -> pd.DataFrame:
-    """samples.json kèm cột audio (mẫu float32 ở SR); folder None hoặc không có samples.json thì bảng rỗng."""
-    index = Path(folder) / INDEX_FILE if folder is not None else None
-    if index is None or not index.is_file():
-        return pd.DataFrame(columns=["track_id", "file", "title", "artist", "genre", "license", "source", "url",
-                                     "bpm", "camelot", "energy", "audio"])
-    table = pd.DataFrame(json.loads(index.read_text(encoding="utf-8")))
-    audio = []
-    for file in table["file"]:
-        signal, sr = read_wav((index.parent / file).read_bytes())
-        if sr != SR:
-            raise ValueError(f"{file}: tần số lấy mẫu {sr}, cần {SR}")
-        audio.append(signal)
-    return table.assign(audio=audio)
 
 
 def main(argv: list[str] | None = None) -> pd.DataFrame:

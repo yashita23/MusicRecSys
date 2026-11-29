@@ -8,6 +8,7 @@ hai bài mẫu thật (Free Music Archive) kèm điểm mix theo luật của c�
 """
 from __future__ import annotations
 
+import functools
 import threading
 import unicodedata
 from collections import OrderedDict
@@ -18,7 +19,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.audio.crossfade import to_wav, transition
+from src.audio.clips import load_samples
+from src.audio.crossfade import transition_wav
 from src.audio.synth import SR, synth_clip
 from src.data.schema import N_CANDIDATES
 from src.eval.smoothness import Smoothness, smoothness
@@ -258,7 +260,7 @@ class Player:
         """WAV nghe thử chuyển từ bài current_id sang next_id: đoạn tổng hợp của mỗi bài (nhịp trống theo BPM, hợp âm
         theo tông Camelot, độ to theo năng lượng), crossfade đoạn cuối bài này sang đoạn đầu bài kế."""
         clips = [synth_clip(float(t["bpm"]), str(t["camelot"]), float(t["energy"])) for t in map(self.track, (current_id, next_id))]
-        return to_wav(transition(clips[0], clips[1], SR), SR)
+        return transition_wav(clips[0], clips[1], SR)
 
     def history(self, session: Session) -> pd.DataFrame:
         """Mọi bài của phiên theo thứ tự (seed rồi các bài đã chọn), kèm giải thích bước chuyển từ bài trước."""
@@ -267,38 +269,47 @@ class Player:
 
 
 class SampleDeck:
-    """Bài mẫu thật (src/audio/samples.py, load_samples) cho nghe thử: crossfade hai bài kèm điểm mix theo luật
-    (cùng trọng số với app) và dòng giải thích của cặp đó. Không có bài mẫu thì ids rỗng."""
+    """Bài mẫu thật (src/audio/clips.py) cho nghe thử: crossfade hai bài kèm điểm mix theo luật (cùng trọng số với app)
+    và dòng giải thích của cặp đó. id bài là chuỗi như mọi id bài trong app. Không có bài mẫu thì ids rỗng."""
 
     def __init__(self, samples: pd.DataFrame, weights: MixWeights):
-        self._samples = samples.set_index("track_id", drop=False)
-        tracks = samples.assign(track_id=samples["track_id"].astype(str))[["track_id", "bpm", "camelot", "energy"]]
+        self._samples = samples.assign(track_id=samples["track_id"].astype(str)).set_index("track_id", drop=False)
+        tracks = self._samples[["track_id", "bpm", "camelot", "energy"]].reset_index(drop=True)
         self._rule = RuleMix(tracks, weights) if len(tracks) else None
 
-    @property
-    def ids(self) -> list[int]:
-        return [int(t) for t in self._samples["track_id"]]
+    @classmethod
+    def from_dir(cls, folder: str | Path | None, weights: MixWeights) -> SampleDeck:
+        """Đọc thư mục bài mẫu (samples.json và WAV); folder None hoặc không có samples.json thì bộ rỗng."""
+        return cls(load_samples(folder), weights)
 
-    def label(self, track_id: int) -> str:
+    @property
+    def ids(self) -> list[str]:
+        return list(self._samples["track_id"])
+
+    def label(self, track_id: str) -> str:
         row = self._samples.loc[track_id]
         return f"{row['title']} · {row['artist']}"
 
-    def credit(self, track_id: int) -> str:
-        """Ghi công theo giấy phép: tên bài, nghệ sĩ, giấy phép, nguồn."""
+    def credit(self, track_id: str) -> str:
+        """Ghi công theo giấy phép (markdown): tên bài kèm link trang bài, nghệ sĩ, giấy phép kèm link văn bản giấy phép."""
         row = self._samples.loc[track_id]
-        return f"{row['title']} · {row['artist']} ({row['license']}), {row['source']}"
+        return f"[{row['title']}]({row['url']}) · {row['artist']} ([{row['license']}]({row['license_url']}))"
 
-    def score(self, a: int, b: int) -> float:
+    def score(self, a: str, b: str) -> float:
         """Điểm mix theo luật của cặp a → b."""
-        return float(self._rule(str(a), [str(b)])[0])
+        return float(self._rule(a, [b])[0])
 
-    def best_pair(self) -> tuple[int, int]:
-        """Cặp (a, b) khác nhau có điểm mix theo luật cao nhất: cặp hiện sẵn khi mở app (cần ít nhất 2 bài mẫu)."""
+    @functools.cached_property
+    def _best_pair(self) -> tuple[str, str]:
         pairs = [(a, b) for a in self.ids for b in self.ids if a != b]
         return max(pairs, key=lambda ab: self.score(*ab))
 
-    def pair(self, a: int, b: int) -> tuple[bytes, float, str]:
+    def best_pair(self) -> tuple[str, str]:
+        """Cặp (a, b) khác nhau có điểm mix theo luật cao nhất: cặp chọn sẵn khi mở app (cần ít nhất 2 bài mẫu);
+        tính một lần cho mỗi bộ bài mẫu."""
+        return self._best_pair
+
+    def pair(self, a: str, b: str) -> tuple[bytes, float, str]:
         """(WAV crossfade a → b, điểm mix theo luật của cặp, dòng giải thích)."""
         first, second = self._samples.loc[a], self._samples.loc[b]
-        wav = to_wav(transition(first["audio"], second["audio"], SR), SR)
-        return wav, self.score(a, b), explain(first, second)
+        return transition_wav(first["audio"], second["audio"], SR), self.score(a, b), explain(first, second)

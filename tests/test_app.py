@@ -447,8 +447,10 @@ def write_samples(folder, specs):
     for tid, (bpm, camelot, energy) in specs.items():
         (folder / f"{tid:06d}.wav").write_bytes(to_wav(synth_clip(bpm, camelot, energy, seconds=12.0), SR))
         rows.append({"track_id": tid, "file": f"{tid:06d}.wav", "title": f"Bài {tid}", "artist": "Nghệ sĩ",
-                     "genre": "Pop", "license": "Attribution 4.0 International (CC BY 4.0)", "source": "fma_small",
-                     "url": "https://freemusicarchive.org/", "bpm": bpm, "camelot": camelot, "energy": energy})
+                     "genre": "Pop", "license": "Attribution 4.0 International (CC BY 4.0)",
+                     "license_url": "https://creativecommons.org/licenses/by/4.0/",
+                     "url": f"https://freemusicarchive.org/music/a/b/t{tid}", "source": "fma_small",
+                     "bpm": bpm, "camelot": camelot, "energy": energy})
     (folder / "samples.json").write_text(json.dumps(rows, ensure_ascii=False), encoding="utf-8")
 
 
@@ -469,20 +471,21 @@ def test_the_transition_preview_crossfades_the_playing_track_into_the_chosen_one
 def test_a_pair_of_real_samples_comes_with_its_rule_mix_score_and_explanation(tmp_path, artifacts):
     from app.player import SampleDeck
     from src.audio.crossfade import read_wav
-    from src.audio.samples import load_samples
     from src.rerank.mix_rule import RuleMix
 
     write_samples(tmp_path, {1: (124.0, "8A", 0.7), 2: (126.0, "8A", 0.6), 3: (90.0, "3B", 0.2)})
-    deck = SampleDeck(load_samples(tmp_path), artifacts.mix_params.rule_weights)
-    assert deck.ids == [1, 2, 3] and deck.label(2) == "Bài 2 · Nghệ sĩ"
-    wav, score, explanation = deck.pair(1, 2)
+    deck = SampleDeck.from_dir(tmp_path, artifacts.mix_params.rule_weights)
+    assert deck.ids == ["1", "2", "3"] and deck.label("2") == "Bài 2 · Nghệ sĩ"
+    assert "https://freemusicarchive.org/music/a/b/t2" in deck.credit("2") and "creativecommons.org" in deck.credit("2")
+    wav, score, explanation = deck.pair("1", "2")
     assert read_wav(wav)[1] == 22050
     tracks = pd.DataFrame({"track_id": ["1", "2", "3"], "bpm": [124.0, 126.0, 90.0], "camelot": ["8A", "8A", "3B"],
                            "energy": [0.7, 0.6, 0.2]})
     rule = RuleMix(tracks, artifacts.mix_params.rule_weights)
-    assert score == pytest.approx(rule("1", ["2"])[0]) and deck.pair(1, 3)[1] == pytest.approx(rule("1", ["3"])[0])
+    assert score == pytest.approx(rule("1", ["2"])[0]) and deck.pair("1", "3")[1] == pytest.approx(rule("1", ["3"])[0])
     assert explanation.startswith("cùng tông 8A · BPM 124→126")
-    assert SampleDeck(load_samples(tmp_path / "không-có"), artifacts.mix_params.rule_weights).ids == []
+    assert SampleDeck.from_dir(tmp_path / "không-có", artifacts.mix_params.rule_weights).ids == []
+    assert SampleDeck.from_dir(None, artifacts.mix_params.rule_weights).ids == []
 
 
 def test_the_config_may_name_a_folder_of_real_samples(tmp_path):
@@ -514,7 +517,23 @@ def test_without_real_samples_only_the_synthetic_preview_is_shown(app_config):
 
 def test_the_sample_pair_shown_first_is_the_one_that_mixes_best(tmp_path, artifacts):
     from app.player import SampleDeck
-    from src.audio.samples import load_samples
 
     write_samples(tmp_path, {1: (90.0, "3B", 0.2), 2: (124.0, "8A", 0.7), 3: (126.0, "8A", 0.6)})
-    assert SampleDeck(load_samples(tmp_path), artifacts.mix_params.rule_weights).best_pair() in {(2, 3), (3, 2)}
+    assert SampleDeck.from_dir(tmp_path, artifacts.mix_params.rule_weights).best_pair() in {("2", "3"), ("3", "2")}
+
+
+def test_the_app_runs_offline_without_loading_the_sample_preparation_code(app_config):
+    # #34: app chạy không mạng; phần tải FMA, giải mã mp3 (soundfile), ước lượng BPM chỉ dùng khi chuẩn bị
+    import subprocess
+    import sys
+
+    code = (
+        "import sys\n"
+        "from streamlit.testing.v1 import AppTest\n"
+        f"at = AppTest.from_file({str(APP)!r}, default_timeout=60).run()\n"
+        "assert not at.exception, at.exception\n"
+        "print(sorted(m for m in ('src.audio.samples', 'src.audio.analyze', 'soundfile', 'torch') if m in sys.modules))\n"
+    )
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=APP.parents[1], timeout=300)
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert out.stdout.strip().splitlines()[-1] == "[]"

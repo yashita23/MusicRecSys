@@ -2,7 +2,9 @@
 
 Thanh bên: chọn đầu vào (một playlist test, hoặc tự chọn 3 bài tìm theo tên để thử cold-start), loại điểm mix (theo luật
 hoặc học), thanh trượt α, quay lại, bắt đầu lại.
-Tab "Nghe": bài đang phát kèm vòng Camelot tô sáng các tông mix được, hàng đợi top-10 kèm giải thích, lịch sử phiên.
+Tab "Nghe": bài đang phát kèm vòng Camelot tô sáng các tông mix được; nghe thử chuyển bài (#34): crossfade bài đang phát
+sang một bài trong hàng đợi bằng âm thanh tổng hợp, và cặp bài mẫu thật (Free Music Archive); hàng đợi top-10 kèm giải
+thích; lịch sử phiên.
 Tab "So sánh": playlist baseline (chỉ theo gu, α = 1) cạnh playlist MixNext (α và điểm mix đang chọn), cùng nối tiếp
 phiên hiện tại, kèm biểu đồ BPM và năng lượng theo thứ tự bài.
 
@@ -31,7 +33,7 @@ from app.player import (  # noqa: E402
     BASELINE, CHAIN_LENGTH, MIX_LABELS, MIXNEXT, N_CUSTOM_SEED, PLAYLIST_LABELS, Player, SampleDeck,
 )
 from src.audio.crossfade import HEAD_SECONDS, OVERLAP_SECONDS, TAIL_SECONDS  # noqa: E402
-from src.audio.samples import INDEX_FILE, load_samples  # noqa: E402
+from src.audio.clips import ENERGY_NOTE, index_mtime  # noqa: E402
 
 BUILD_COMMANDS = (
     "python -m src.export_artifacts --input <thư mục Kaggle đã tải> --out artifacts   # bản thật (#20)\n"
@@ -64,10 +66,10 @@ def load_player(cfg: AppConfig, modified: tuple[int, ...]) -> Player:
 
 
 @st.cache_resource(max_entries=1)
-def load_samples_cached(folder: str, modified: int) -> "pd.DataFrame":
-    """Bài mẫu thật (#34); đọc lại khi samples.json đổi."""
+def load_deck(folder: Path | None, modified: int, _weights) -> SampleDeck:
+    """Bài mẫu thật (#34); đọc lại khi samples.json đổi (modified)."""
     del modified
-    return load_samples(folder)
+    return SampleDeck.from_dir(folder, _weights)
 
 
 @st.cache_data(max_entries=64)
@@ -110,11 +112,7 @@ try:
 except ValueError as err:  # artifacts sai định dạng (load_artifacts kiểm tra)
     stop_with_error(f"artifacts/ không đúng định dạng: {err}")
 
-samples_dir = cfg.audio_samples
-samples_index = samples_dir / INDEX_FILE if samples_dir is not None else None
-samples = (load_samples_cached(str(samples_dir), samples_index.stat().st_mtime_ns)
-           if samples_index is not None and samples_index.is_file() else load_samples(None))
-deck = SampleDeck(samples, player.rule_weights)
+deck = load_deck(cfg.audio_samples, index_mtime(cfg.audio_samples), player.rule_weights)
 
 
 def reset_alpha() -> None:
@@ -211,8 +209,10 @@ with listen:
                                      key="sample_b")
             wav, score, explanation = deck.pair(first, second)
             st.audio(wav, format="audio/wav")
-            st.caption(f"Điểm mix theo luật {decimal(score)} · {explanation}. BPM và tông của bài mẫu là ước lượng từ audio.")
-            st.caption("Nguồn: " + " · ".join(deck.credit(t) for t in dict.fromkeys([first, second])))
+            st.caption(f"Điểm mix theo luật {decimal(score)} · {explanation}. BPM và tông của bài mẫu là ước lượng từ "
+                       f"audio; {ENERGY_NOTE}.")
+            st.caption("Nguồn: Free Music Archive. " + " · ".join(deck.credit(t) for t in dict.fromkeys([first, second]))
+                       + ". Đoạn nghe là bản đã cắt và crossfade, giữ giấy phép của bài gốc.")
 
     st.subheader("Hàng đợi gợi ý")
     for col, (label, _) in zip(st.columns(WIDTHS), QUEUE_COLUMNS):

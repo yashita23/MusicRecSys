@@ -57,3 +57,19 @@ def test_wav_round_trip_keeps_rate_and_samples_to_16_bit_precision():
     back, sr = read_wav(data)
     assert sr == SR and back.shape == clip.shape
     np.testing.assert_allclose(back, clip, atol=1 / 32767 + 1e-6)
+
+
+def test_two_alike_clips_do_not_clip_when_their_overlap_adds_up():
+    # Cùng tông, cùng BPM, to hết cỡ: phần chồng cộng cùng pha có thể vượt 1; phải hạ cả đoạn thay vì cắt đỉnh.
+    clip = synth_clip(124, "8A", 1.0, seconds=6.0)
+    out = crossfade(clip, clip, SR, overlap_s=6.0)  # chồng cả đoạn: trùng pha hoàn toàn, cos + sin tới √2
+    assert np.abs(out).max() <= 0.99
+    assert np.sum(np.abs(out) >= 0.99) <= 1  # không có đoạn đỉnh bị phẳng
+
+
+def test_transition_wav_is_the_tail_of_a_into_the_head_of_b():
+    from src.audio.crossfade import HEAD_SECONDS, OVERLAP_SECONDS, TAIL_SECONDS, transition_wav
+
+    a, b = synth_clip(100, "3B", 0.5, seconds=10.0), synth_clip(140, "9A", 0.5, seconds=10.0)
+    back, sr = read_wav(transition_wav(a, b, SR))
+    assert sr == SR and len(back) == int((TAIL_SECONDS + HEAD_SECONDS - OVERLAP_SECONDS) * SR)

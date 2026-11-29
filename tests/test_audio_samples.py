@@ -8,8 +8,9 @@ import pytest
 
 from src.audio.analyze import estimate_bpm
 from src.audio.crossfade import read_wav
+from src.audio.clips import load_samples
 from src.audio.samples import (
-    RangeFile, allowed_license, load_samples, member_path, prepare, read_tracks_metadata, select_tracks,
+    RangeFile, allowed_license, member_path, prepare, read_tracks_metadata, select_tracks,
 )
 from src.audio.synth import SR, synth_clip
 
@@ -83,7 +84,10 @@ def test_a_member_is_read_from_a_zip_through_ranged_reads_only():
 
 
 def test_prepare_writes_trimmed_wav_clips_and_a_samples_index_with_features_and_credits(tmp_path):
-    meta_zip = local_zip({"fma_metadata/tracks.csv": fma_csv(ROWS).encode()})
+    raw = "track_id,track_url,license_url\n" + "".join(
+        f"{tid},https://freemusicarchive.org/music/a/b/t{tid},https://creativecommons.org/licenses/by/4.0/\n"
+        for tid, *_ in ROWS)
+    meta_zip = local_zip({"fma_metadata/tracks.csv": fma_csv(ROWS).encode(), "fma_metadata/raw_tracks.csv": raw.encode()})
     audio_zip = local_zip({member_path(tid): f"mp3 {tid}".encode() for tid, *_ in ROWS})
     sources = {"meta": meta_zip, "audio": audio_zip}
     bpm_of = {2: 96.0, 5: 120.0, 140: 132.0, 182: 104.0}
@@ -107,8 +111,10 @@ def test_prepare_writes_trimmed_wav_clips_and_a_samples_index_with_features_and_
         assert s["bpm"] == pytest.approx(bpm_of[s["track_id"]], abs=2) and s["camelot"] == "8A"
         assert 0 < s["energy"] <= 1
         assert s["license"] and s["artist"] and "fma_small" in s["source"]
+        assert s["url"] == f"https://freemusicarchive.org/music/a/b/t{s['track_id']}"
+        assert s["license_url"].startswith("https://creativecommons.org/")
     readme = (tmp_path / "README.md").read_text(encoding="utf-8")  # ghi công đọc được
-    assert all(s["title"] in readme and s["license"] in readme for s in index)
+    assert all(s["title"] in readme and s["url"] in readme and s["license_url"] in readme for s in index)
     loaded = load_samples(tmp_path)
-    assert list(loaded["track_id"]) == [s["track_id"] for s in index]
+    assert list(loaded["track_id"]) == [str(s["track_id"]) for s in index]  # id bài là chuỗi như trong app
     assert estimate_bpm(loaded.iloc[0]["audio"], SR) == pytest.approx(loaded.iloc[0]["bpm"], abs=2)

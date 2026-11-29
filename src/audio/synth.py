@@ -49,7 +49,7 @@ def synth_clip(bpm: float, camelot: str, energy: float, seconds: float = 8.0, sr
     chord = sum(np.sin(2 * np.pi * _hz((key + step) % 12, (key + step) // 12) * t) for step in (0, third, 7, 12)) / 4
 
     scale = MAJOR_SCALE if mode == 1 else MINOR_SCALE
-    notes = np.array([_hz((key + scale[i % len(scale)]) % 12, 1) for i in range(len(scale))])
+    notes = np.array([_hz((key + step) % 12, 1 + (key + step) // 12) for step in scale])
     melody = np.sin(2 * np.pi * notes[beat % len(scale)] * t) * np.exp(-since_beat / (0.6 * period))
 
     mix = 0.6 * kick + 0.25 * chord + 0.15 * melody  # tổng hệ số 1 nên |mix| ≤ 1
