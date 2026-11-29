@@ -2,11 +2,12 @@
 
 Thanh bên: chọn đầu vào (một playlist test, hoặc tự chọn 3 bài tìm theo tên để thử cold-start), loại điểm mix (theo luật
 hoặc học), thanh trượt α, quay lại, bắt đầu lại.
-Tab "Nghe": bài đang phát kèm vòng Camelot tô sáng các tông mix được; nghe thử chuyển bài (#34): crossfade bài đang phát
-sang một bài trong hàng đợi bằng âm thanh tổng hợp, và cặp bài mẫu thật (Free Music Archive); hàng đợi top-10 kèm giải
-thích; lịch sử phiên.
+Tab "Nghe": bài đang phát kèm vòng Camelot tô sáng các tông mix được; trình phát Spotify nhúng (cần mạng, tắt được ở
+thanh bên): mặc định phát bài đang phát, nút "Nghe" ở hàng đợi và ô chọn ở lịch sử nạp bài khác vào khung mà không đổi
+phiên; hàng đợi top-10 kèm giải thích; lịch sử phiên.
 Tab "So sánh": playlist baseline (chỉ theo gu, α = 1) cạnh playlist MixNext (α và điểm mix đang chọn), cùng nối tiếp
 phiên hiện tại, kèm biểu đồ BPM và năng lượng theo thứ tự bài.
+Tab "Nghe thử chuyển bài" (#34): crossfade giữa hai bài mẫu thật (Free Music Archive) kèm điểm mix theo luật.
 
     streamlit run app/main.py      # ở thư mục gốc repo, để Streamlit đọc .streamlit/config.toml (chạy offline)
 
@@ -33,14 +34,17 @@ from app.config import DEFAULT_CONFIG, AppConfig, load_config  # noqa: E402
 from app.player import (  # noqa: E402
     BASELINE, CHAIN_LENGTH, MIX_LABELS, MIXNEXT, N_CUSTOM_SEED, PLAYLIST_LABELS, Player, SampleDeck,
 )
-from src.audio.crossfade import HEAD_SECONDS, OVERLAP_SECONDS, TAIL_SECONDS  # noqa: E402
 from src.audio.clips import ENERGY_NOTE, index_mtime  # noqa: E402
 
 BUILD_COMMANDS = (
     "python -m src.export_artifacts --input <thư mục Kaggle đã tải> --out artifacts   # bản thật (#20)\n"
     "python -m src.export_artifacts --fake --out artifacts                          # dữ liệu giả để thử"
 )
-QUEUE_WIDTHS = [12, 1.3]  # dòng bài (HTML của app/ui.py) và nút chọn
+QUEUE_WIDTHS = [12, 1.1, 1.3]  # dòng bài (HTML của app/ui.py), nút nghe trên Spotify, nút chọn
+SPOTIFY_HEIGHT = 152
+SPOTIFY_NOTE = ("Trình phát của Spotify, cần mạng. Chưa đăng nhập Spotify trên trình duyệt thì chỉ nghe được đoạn khoảng "
+                "30 giây; bài đã bị gỡ khỏi Spotify sẽ báo không có sẵn. Nghe thử không phải là chọn: bấm ▶ Chọn để nối "
+                "bài vào phiên. Tắt trình phát ở thanh bên khi chạy không mạng.")
 SOURCE_PLAYLIST, SOURCE_CUSTOM = "playlist", "custom"
 SOURCE_LABELS = {SOURCE_PLAYLIST: "Playlist test", SOURCE_CUSTOM: f"Tự chọn {N_CUSTOM_SEED} bài"}
 CHAIN_COLUMNS = ["playlist", "step", "track_name", "artist_name", "bpm", "camelot", "energy", "explanation"]
@@ -68,13 +72,6 @@ def load_deck(folder: Path | None, modified: int, _weights) -> SampleDeck:
     """Bài mẫu thật (#34); đọc lại khi samples.json đổi (modified)."""
     del modified
     return SampleDeck.from_dir(folder, _weights)
-
-
-@st.cache_data(max_entries=64)
-def transition_preview(_player: Player, current_id: str, next_id: str, modified: tuple[int, ...]) -> bytes:
-    """WAV nghe thử chuyển bài tổng hợp; nhớ theo cặp bài (và artifacts)."""
-    del modified
-    return _player.transition_audio(current_id, next_id)
 
 
 @st.cache_data(max_entries=32)
@@ -122,6 +119,16 @@ def track_label(track_id: str) -> str:
     return f"{row['track_name']} · {row['artist_name']}"
 
 
+def listen_to(track_id: str | None, playing: str) -> None:
+    """Nạp một bài vào trình phát Spotify; chỉ giữ khi bài đang phát vẫn là `playing` (chọn bài khác thì về bài đang phát)."""
+    if track_id is not None:
+        st.session_state["listen"] = (playing, track_id)
+
+
+def listen_to_history(playing: str) -> None:
+    listen_to(st.session_state.get("listen_history"), playing)
+
+
 with st.sidebar:
     st.html('<div class="mx-brand"><div class="mx-logo">M</div><div class="mx-brand-name">MixNext</div></div>'
             '<div class="mx-tagline">Bài tiếp theo vừa hợp gu vừa chuyển mượt. Bạn chọn bài trong hàng đợi; '
@@ -159,6 +166,8 @@ with st.sidebar:
             st.session_state["session"] = player.back(st.session_state["session"])
         if restart.button("Bắt đầu lại", key="restart", width="stretch"):
             st.session_state["session"] = player.restart(st.session_state["session"])
+    spotify = st.toggle("Trình phát Spotify (cần mạng)", value=True, key="spotify",
+                        help="Tắt khi demo không có mạng: app vẫn gợi ý bình thường.")
     st.caption(f"Mô hình gu: {player.model} · {MIX_LABELS[mix].lower()}")
 
 if "session" not in st.session_state:
@@ -173,7 +182,7 @@ for track_id in queue["track_id"]:  # nút chọn xử lý trước khi vẽ, đ
         queue = player.queue(session, alpha, mix=mix)
         break
 
-listen, comparison = st.tabs(["Nghe", "So sánh"])
+listen, comparison, transition = st.tabs(["Nghe", "So sánh", "Nghe thử chuyển bài"])
 
 with listen:
     playing = player.now_playing(session)
@@ -185,38 +194,34 @@ with listen:
                         key="wheel")
         st.caption("Tím: tông đang phát · xanh: tông mix được")
 
-    with st.container(border=True):
-        st.html(ui.section("Nghe thử chuyển bài"))
-        listen_to = st.selectbox("Chuyển sang bài trong hàng đợi", queue["track_id"].tolist(), key="preview_next",
-                                 format_func=lambda t: f"{player.track(t)['track_name']} · {player.track(t)['artist_name']}")
-        st.audio(transition_preview(player, session.current, listen_to, modified), format="audio/wav")
-        st.caption(f"Âm thanh tổng hợp từ BPM, tông và năng lượng của hai bài (dữ liệu không có file nhạc): "
-                   f"{TAIL_SECONDS:.0f} giây cuối bài đang phát nối sang {HEAD_SECONDS:.0f} giây đầu bài kế, "
-                   f"chồng {OVERLAP_SECONDS:.0f} giây. App không tự phát: bấm nút phát để nghe.")
-        if len(deck.ids) >= 2:
-            st.html(ui.section("Bài mẫu thật", "8 bài của Free Music Archive, nghe crossfade giữa hai bài thật"))
-            best_a, best_b = deck.best_pair()  # mở sẵn cặp mix tốt nhất; đổi sang cặp khác để nghe khác biệt
-            left, right = st.columns(2)
-            first = left.selectbox("Bài đang phát", deck.ids, index=deck.ids.index(best_a), format_func=deck.label,
-                                   key="sample_a")
-            second = right.selectbox("Bài kế", deck.ids, index=deck.ids.index(best_b), format_func=deck.label,
-                                     key="sample_b")
-            wav, score, explanation = deck.pair(first, second)
-            st.audio(wav, format="audio/wav")
-            st.caption(f"Điểm mix theo luật {decimal(score)} · {explanation}. BPM và tông của bài mẫu là ước lượng từ "
-                       f"audio; {ENERGY_NOTE}.")
-            st.caption("Nguồn: Free Music Archive. " + " · ".join(deck.credit(t) for t in dict.fromkeys([first, second]))
-                       + ". Đoạn nghe là bản đã cắt và crossfade, giữ giấy phép của bài gốc.")
+    if spotify:
+        for_playing, requested = st.session_state.get("listen", (None, None))
+        listening = requested if for_playing == session.current else session.current
+        status = "Bài đang phát" if listening == session.current else "Nghe thử, chưa chọn"
+        st.html(ui.section("Nghe trên Spotify", f"{status}: {track_label(listening)}"))
+        url = ui.spotify_embed_url(listening)
+        if url is None:
+            st.caption("Bài này không có mã Spotify hợp lệ nên không phát được.")
+        else:
+            st.iframe(url, height=SPOTIFY_HEIGHT)
+        st.caption(SPOTIFY_NOTE)
 
     st.html(ui.section("Hàng đợi gợi ý", f"Xếp theo điểm cuối = α · gu + (1 − α) · mix, α = {decimal(alpha)}. "
                                           "Thanh điểm: gu đã chuẩn hóa, mix, điểm cuối."))
     for row in queue.itertuples():
-        track, pick = st.columns(QUEUE_WIDTHS, vertical_alignment="center")
+        track, hear, pick = st.columns(QUEUE_WIDTHS, vertical_alignment="center")
         track.html(ui.queue_row(row))
+        if spotify:
+            hear.button("Nghe", key=f"listen_{row.track_id}", width="stretch", on_click=listen_to,
+                        args=(row.track_id, session.current), help="Nạp bài vào trình phát Spotify, chưa chọn")
         pick.button("▶ Chọn", key=f"choose_{row.track_id}", width="stretch")
 
     st.html(ui.section("Lịch sử phiên"))
     history = player.history(session)
+    if spotify:
+        st.selectbox("Nghe lại một bài trong phiên", history["track_id"].tolist(), index=None, key="listen_history",
+                     format_func=track_label, placeholder="Chọn bài để nạp vào trình phát Spotify",
+                     on_change=listen_to_history, args=(session.current,))
     st.dataframe(
         history[["step", "source", "track_id", "track_name", "artist_name", "bpm", "camelot", "energy", "explanation"]],
         hide_index=True,
@@ -242,3 +247,21 @@ with comparison:
             c.metric("Lệch BPM TB", f"{m.bpm_delta_pct:.1f}%")
             st.dataframe(table.loc[table["playlist"] == name, CHAIN_COLUMNS], hide_index=True, column_config=CHAIN_CONFIG)
     st.plotly_chart(profile_chart(table), width="stretch", key="profile")
+
+with transition:
+    st.html(ui.section("Nghe thử chuyển bài", "Crossfade giữa hai bài nhạc thật để nghe điểm mix nghĩa là gì: cặp điểm "
+                                              "cao chuyển mượt, cặp điểm thấp nghe gãy"))
+    if len(deck.ids) >= 2:
+        best_a, best_b = deck.best_pair()  # mở sẵn cặp mix tốt nhất; đổi sang cặp khác để nghe khác biệt
+        left, right = st.columns(2)
+        first = left.selectbox("Bài trước", deck.ids, index=deck.ids.index(best_a), format_func=deck.label, key="sample_a")
+        second = right.selectbox("Bài sau", deck.ids, index=deck.ids.index(best_b), format_func=deck.label, key="sample_b")
+        wav, score, explanation = deck.pair(first, second)
+        st.audio(wav, format="audio/wav")
+        st.caption(f"Điểm mix theo luật {decimal(score)} · {explanation}. BPM và tông của bài mẫu là ước lượng từ "
+                   f"audio; {ENERGY_NOTE}.")
+        st.caption("Nguồn: Free Music Archive. " + " · ".join(deck.credit(t) for t in dict.fromkeys([first, second]))
+                   + ". Đoạn nghe là bản đã cắt và crossfade, giữ giấy phép của bài gốc.")
+    else:
+        st.caption("Chưa có bài mẫu thật. Tạo bằng `python -m src.audio.samples --out app/audio_samples` (cần mạng), "
+                   "rồi ghi `audio_samples` trong app/config.toml.")

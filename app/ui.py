@@ -8,9 +8,21 @@ escape.
 from __future__ import annotations
 
 import html
+import re
 from pathlib import Path
 
+from src.data.schema import TRACK_ID_PATTERN
+
 CSS_FILE = Path(__file__).with_name("style.css")
+SPOTIFY_EMBED = "https://open.spotify.com/embed/track/{}"
+
+
+def spotify_embed_url(track_id: str) -> str | None:
+    """URL trình phát nhúng của Spotify cho một bài (track_id là Spotify ID); None nếu không đúng dạng ID.
+
+    Chỉ dựng URL từ ID 22 ký tự chữ và số, vì URL này đi thẳng vào st.iframe.
+    """
+    return SPOTIFY_EMBED.format(track_id) if re.fullmatch(TRACK_ID_PATTERN, str(track_id)) else None
 
 
 def css() -> str:
