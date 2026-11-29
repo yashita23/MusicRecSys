@@ -23,8 +23,8 @@ def camelot_wheel_states(current: str) -> dict[str, str]:
             for code, s, c in zip(CAMELOT_CODES, np.asarray(same), np.asarray(ok))}
 
 
-COLORS = {CURRENT: "#c0504d", COMPATIBLE: "#f2b134", OTHER: "#e6e6e6"}
-PLAYLIST_COLORS = {BASELINE: "#7f7f7f", MIXNEXT: "#c0504d"}
+COLORS = {CURRENT: "#8b5cf6", COMPATIBLE: "#22d3ee", OTHER: "#2a2a36"}  # cùng màu nhấn với app/style.css
+PLAYLIST_COLORS = {BASELINE: "#7f7f8f", MIXNEXT: "#8b5cf6"}
 
 
 def _angle(number: int) -> int:
@@ -41,17 +41,17 @@ def camelot_wheel(current: str):
         codes = [f"{n}{letter}" for n in range(1, 13)]
         fig.add_trace(go.Barpolar(
             r=[1.0] * 12, base=[base] * 12, theta=[_angle(n) for n in range(1, 13)], width=[29] * 12,
-            marker_color=[COLORS[states[c]] for c in codes], marker_line_color="white", marker_line_width=2,
+            marker_color=[COLORS[states[c]] for c in codes], marker_line_color="#101015", marker_line_width=2,
             text=codes, hovertemplate="%{text}<extra></extra>", showlegend=False,
         ))
         for n, code in zip(range(1, 13), codes):
             fig.add_trace(go.Scatterpolar(r=[base + 0.5], theta=[_angle(n)], mode="text", text=[code],
-                                          textfont={"size": 11, "color": "white" if states[code] == CURRENT else "#333"},
+                                          textfont={"size": 11, "color": "white" if states[code] != COMPATIBLE else "#101015"},
                                           hoverinfo="skip", showlegend=False))
     fig.update_layout(
         polar={"radialaxis": {"visible": False, "range": [0, 3]},
                "angularaxis": {"visible": False, "rotation": 90, "direction": "clockwise"}},
-        margin={"l": 10, "r": 10, "t": 10, "b": 10}, height=260,
+        margin={"l": 10, "r": 10, "t": 10, "b": 10}, height=260, paper_bgcolor="rgba(0,0,0,0)",
     )
     return fig
 
@@ -69,5 +69,6 @@ def profile_chart(compare):
                                      hovertemplate="bài %{x}: %{y:.2f}<br>%{text}<extra>" + name + "</extra>"),
                           row=row, col=1)
     fig.update_xaxes(title_text="thứ tự bài (0 = đang phát)", dtick=1, row=2, col=1)
-    fig.update_layout(height=420, margin={"l": 10, "r": 10, "t": 30, "b": 10}, legend={"orientation": "h", "y": 1.1})
+    fig.update_layout(height=420, margin={"l": 10, "r": 10, "t": 30, "b": 10}, legend={"orientation": "h", "y": 1.1},
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
     return fig

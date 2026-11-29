@@ -28,6 +28,7 @@ import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from app.charts import camelot_wheel, profile_chart  # noqa: E402
+from app import ui  # noqa: E402
 from app.config import DEFAULT_CONFIG, AppConfig, load_config  # noqa: E402
 from app.player import (  # noqa: E402
     BASELINE, CHAIN_LENGTH, MIX_LABELS, MIXNEXT, N_CUSTOM_SEED, PLAYLIST_LABELS, Player, SampleDeck,
@@ -39,10 +40,7 @@ BUILD_COMMANDS = (
     "python -m src.export_artifacts --input <thư mục Kaggle đã tải> --out artifacts   # bản thật (#20)\n"
     "python -m src.export_artifacts --fake --out artifacts                          # dữ liệu giả để thử"
 )
-# (nhãn, độ rộng) của các cột hàng đợi
-QUEUE_COLUMNS = (("#", 0.4), ("Bài", 3.2), ("BPM", 0.8), ("Camelot", 0.8), ("Năng lượng", 0.9), ("Điểm gu", 0.8),
-                 ("Điểm mix", 0.8), ("Điểm cuối", 0.8), ("Giải thích", 4.0), ("", 0.8))
-WIDTHS = [width for _, width in QUEUE_COLUMNS]
+QUEUE_WIDTHS = [12, 1.3]  # dòng bài (HTML của app/ui.py) và nút chọn
 SOURCE_PLAYLIST, SOURCE_CUSTOM = "playlist", "custom"
 SOURCE_LABELS = {SOURCE_PLAYLIST: "Playlist test", SOURCE_CUSTOM: f"Tự chọn {N_CUSTOM_SEED} bài"}
 CHAIN_COLUMNS = ["playlist", "step", "track_name", "artist_name", "bpm", "camelot", "energy", "explanation"]
@@ -91,9 +89,8 @@ def stop_with_error(message: str) -> None:
     st.stop()
 
 
-st.set_page_config(page_title="MixNext", layout="wide")
-st.title("MixNext")
-st.caption("Gợi ý bài tiếp theo vừa hợp gu vừa chuyển bài mượt. Bạn chọn bài tiếp theo trong hàng đợi; app không tự phát.")
+st.set_page_config(page_title="MixNext", page_icon="🎧", layout="wide")
+st.html(ui.css())
 
 config_path = Path(os.environ.get("MIXNEXT_CONFIG", DEFAULT_CONFIG))
 try:
@@ -126,6 +123,9 @@ def track_label(track_id: str) -> str:
 
 
 with st.sidebar:
+    st.html('<div class="mx-brand"><div class="mx-logo">M</div><div class="mx-brand-name">MixNext</div></div>'
+            '<div class="mx-tagline">Bài tiếp theo vừa hợp gu vừa chuyển mượt. Bạn chọn bài trong hàng đợi; '
+            'app không tự phát.</div>')
     source = st.radio("Đầu vào", list(SOURCE_LABELS), format_func=SOURCE_LABELS.get, key="source", horizontal=True)
     current = st.session_state.get("session")
     if source == SOURCE_PLAYLIST:
@@ -177,22 +177,16 @@ listen, comparison = st.tabs(["Nghe", "So sánh"])
 
 with listen:
     playing = player.now_playing(session)
-    info, wheel = st.columns([3, 1])
+    info, wheel = st.columns([3, 1], vertical_alignment="center")
     with info:
-        st.subheader("Bài đang phát")
-        st.markdown(f"**{playing['track_name']}** · {playing['artist_name']}")
-        bpm, camelot, energy, step = st.columns(4)
-        bpm.metric("BPM", f"{playing['bpm']:.0f}")
-        camelot.metric("Camelot", playing["camelot"])
-        energy.metric("Năng lượng", decimal(playing["energy"]))
-        step.metric("Bài đã chọn", len(session.chosen))
+        st.html(ui.now_playing(playing, len(session.chosen)))
     with wheel:
         st.plotly_chart(camelot_wheel(playing["camelot"]), width="stretch", config={"displayModeBar": False},
                         key="wheel")
-        st.caption("Đỏ: tông đang phát · vàng: tông mix được")
+        st.caption("Tím: tông đang phát · xanh: tông mix được")
 
     with st.container(border=True):
-        st.markdown("**Nghe thử chuyển bài**")
+        st.html(ui.section("Nghe thử chuyển bài"))
         listen_to = st.selectbox("Chuyển sang bài trong hàng đợi", queue["track_id"].tolist(), key="preview_next",
                                  format_func=lambda t: f"{player.track(t)['track_name']} · {player.track(t)['artist_name']}")
         st.audio(transition_preview(player, session.current, listen_to, modified), format="audio/wav")
@@ -200,7 +194,7 @@ with listen:
                    f"{TAIL_SECONDS:.0f} giây cuối bài đang phát nối sang {HEAD_SECONDS:.0f} giây đầu bài kế, "
                    f"chồng {OVERLAP_SECONDS:.0f} giây. App không tự phát: bấm nút phát để nghe.")
         if len(deck.ids) >= 2:
-            st.markdown("**Bài mẫu thật (Free Music Archive)**")
+            st.html(ui.section("Bài mẫu thật", "8 bài của Free Music Archive, nghe crossfade giữa hai bài thật"))
             best_a, best_b = deck.best_pair()  # mở sẵn cặp mix tốt nhất; đổi sang cặp khác để nghe khác biệt
             left, right = st.columns(2)
             first = left.selectbox("Bài đang phát", deck.ids, index=deck.ids.index(best_a), format_func=deck.label,
@@ -214,23 +208,14 @@ with listen:
             st.caption("Nguồn: Free Music Archive. " + " · ".join(deck.credit(t) for t in dict.fromkeys([first, second]))
                        + ". Đoạn nghe là bản đã cắt và crossfade, giữ giấy phép của bài gốc.")
 
-    st.subheader("Hàng đợi gợi ý")
-    for col, (label, _) in zip(st.columns(WIDTHS), QUEUE_COLUMNS):
-        col.markdown(f"**{label}**")
+    st.html(ui.section("Hàng đợi gợi ý", f"Xếp theo điểm cuối = α · gu + (1 − α) · mix, α = {decimal(alpha)}. "
+                                          "Thanh điểm: gu đã chuẩn hóa, mix, điểm cuối."))
     for row in queue.itertuples():
-        cols = st.columns(WIDTHS)
-        cols[0].write(row.rank)
-        cols[1].write(f"{row.track_name} · {row.artist_name}")
-        cols[2].write(f"{row.bpm:.0f}")
-        cols[3].write(row.camelot)
-        cols[4].write(decimal(row.energy))
-        cols[5].write(decimal(row.gu_norm))
-        cols[6].write(decimal(row.mix))
-        cols[7].write(decimal(row.final))
-        cols[8].write(row.explanation)
-        cols[9].button("Chọn", key=f"choose_{row.track_id}")
+        track, pick = st.columns(QUEUE_WIDTHS, vertical_alignment="center")
+        track.html(ui.queue_row(row))
+        pick.button("▶ Chọn", key=f"choose_{row.track_id}", width="stretch")
 
-    st.subheader("Lịch sử phiên")
+    st.html(ui.section("Lịch sử phiên"))
     history = player.history(session)
     st.dataframe(
         history[["step", "source", "track_id", "track_name", "artist_name", "bpm", "camelot", "energy", "explanation"]],

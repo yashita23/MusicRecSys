@@ -7,3 +7,10 @@ gatherUsageStats = false  # không gửi thống kê sử dụng: app chạy kh�
 [server]
 headless = true  # không hỏi email ở lần chạy đầu; mở http://localhost:8501 bằng trình duyệt
 address = "localhost"  # chỉ mở trên máy này; Streamlit cũng thôi gọi mạng để dò IP ngoài (External URL)
+
+[theme]  # giao diện tối kiểu app nghe nhạc; phần còn lại ở app/style.css
+base = "dark"
+primaryColor = "#8b5cf6"
+backgroundColor = "#101015"
+secondaryBackgroundColor = "#181820"
+textColor = "#ececf3"
