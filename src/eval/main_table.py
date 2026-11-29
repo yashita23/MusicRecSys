@@ -307,12 +307,15 @@ def plot_final_tradeoff(grid: pd.DataFrame, table: pd.DataFrame, path: str | Pat
     left.set_ylabel("NDCG@10 (val, 2.000 phiên)")
     left.set_title("Đường đánh đổi trên val (#25), điểm khoanh: cấu hình đã chọn")
 
-    for i, row in table.reset_index(drop=True).iterrows():
+    for _, row in table.iterrows():
         spec = SPEC_OF.get(row["config"])
         right.errorbar(row["mixable_pct_mean"], row["ndcg_mean"], xerr=row["mixable_pct_std"], yerr=row["ndcg_std"],
                        fmt="o", color=colors[spec.mix if spec else None], capsize=3)
+        left_side = row["config"] == BEST_TASTE  # ALS chỉ theo gu nằm sát ALS + mix học: ghi nhãn bên trái
         right.annotate(spec.label if spec else row["config"], (row["mixable_pct_mean"], row["ndcg_mean"]),
-                       textcoords="offset points", xytext=(6, 4 + 6 * (i % 2)), fontsize=8)
+                       textcoords="offset points", xytext=(-8 if left_side else 8, -3), fontsize=8,
+                       ha="right" if left_side else "left")
+    right.margins(x=0.12, y=0.08)  # chừa chỗ cho nhãn, không đè lên tiêu đề
     right.set_xlabel("Tỉ lệ cặp mix được (%), chuỗi 10 bài")
     right.set_ylabel("NDCG@10 (test)")
     right.set_title("Bảng chính trên test (trung bình ± độ lệch chuẩn)")
