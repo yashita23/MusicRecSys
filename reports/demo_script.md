@@ -7,7 +7,7 @@ Playlist **303869** (Maroon 5, Bruno Mars) chọn trước vì cả hai loại m
 | Phút | Thao tác | Nói gì | Ảnh chụp cho báo cáo |
 |---|---|---|---|
 | 0:00–0:30 | Thanh bên: Đầu vào **Playlist test**, chọn **Playlist 303869**; Điểm mix **Mix theo luật** (α 0,6) | Seed là 5 bài đầu của một playlist test; bài cuối seed đang phát | |
-| 0:30–1:30 | Tab **Nghe**: chỉ vào bài đang phát, vòng Camelot (đỏ: tông đang phát, vàng: tông mix được), hàng đợi top-10 với điểm gu, điểm mix, điểm cuối, dòng giải thích | Điểm cuối = α · gu + (1 − α) · mix; giải thích cho biết vì sao mix được | `img/app_listen.png` |
+| 0:30–1:30 | Tab **Nghe**: chỉ vào bài đang phát, vòng Camelot (tím: tông đang phát, xanh: tông mix được), bấm phát ở khung Spotify, hàng đợi top-10 với điểm gu, điểm mix, điểm cuối, dòng giải thích | Điểm cuối = α · gu + (1 − α) · mix; giải thích cho biết vì sao mix được | `img/app_listen.png` |
 | 1:30–2:15 | Kéo α về 1 rồi về 0, rồi trả về 0,6 | α = 1: chỉ theo gu; α = 0: chỉ theo mix (cùng tông, BPM sát nhưng lạc gu); 0,6 là điểm #25 chọn (NDCG giảm ≤ 10% trên val) | |
 | 2:15–2:45 | Bấm **Chọn** bài đầu hàng đợi, rồi bài thứ hai; xem **Lịch sử phiên**; bấm **Quay lại** | App chỉ gợi ý, người dùng tự chọn; hàng đợi tính lại theo bài vừa chọn | |
 | 2:45–3:45 | Tab **So sánh** | Baseline (chỉ theo gu) cạnh MixNext, cùng nối tiếp phiên 10 bài: tỉ lệ cặp mix được, biểu đồ BPM và năng lượng (MixNext phẳng hơn) | `img/app_compare.png` |
