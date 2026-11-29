@@ -9,7 +9,7 @@ Hình~\ref{fig:overview} là luồng gợi ý cho một phiên. Tầng 1 chỉ b
 \]
 và trả top-10 làm hàng đợi. Khi người dùng chọn một bài, bài đó nối vào phiên, trở thành bài đang phát, và cả hai tầng chạy lại.
 
-Tách hai tầng có ba lợi ích. Mô hình gu chỉ phải chấm cả danh mục 130.737 bài một lần cho mỗi phiên; điểm mix chỉ tính trên 100 ứng viên. Mọi mô hình gu và mọi loại điểm mix ghép được với nhau qua cùng một giao diện, nên so sánh có kiểm soát. Và $\alpha$ đổi được ngay mà không phải tính lại ứng viên, nên app kéo $\alpha$ tức thì.
+Tách hai tầng có ba lợi ích. Mô hình gu chỉ phải chấm cả danh mục một lần cho mỗi phiên (với ALS là 130.729 bài có vector, tức mọi bài xuất hiện trong train); điểm mix chỉ tính trên 100 ứng viên. Mọi mô hình gu và mọi loại điểm mix ghép được với nhau qua cùng một giao diện, nên so sánh có kiểm soát. Và $\alpha$ đổi được ngay mà không phải tính lại ứng viên, nên app kéo $\alpha$ tức thì.
 
 \begin{figure}[htbp]\centering
 \begin{tikzpicture}[
@@ -61,11 +61,11 @@ Vòng 1: bỏ phiên $<$ 10 bài & 92.577 & 133.293 & 5.748.188 & 86,8 \\
 \bottomrule
 \end{tabular}
 \end{table}
-Ngưỡng 5 lượt bỏ 80\% số bài nhưng chỉ 13\% số lượt: phần lớn danh mục là bài chỉ xuất hiện một vài lần, mô hình gu không học được gì từ chúng. Sau lọc, mọi bài đích đều có trong train, nên không có bài đích nào ``chưa từng thấy''.
+Ngưỡng 5 lượt bỏ 80\% số bài nhưng chỉ 13\% số lượt: phần lớn danh mục là bài chỉ xuất hiện một vài lần, mô hình gu không học được gì từ chúng. Sau lọc, mọi bài đích đều có trong train, nên không có bài đích nào ``chưa từng thấy''. Trong 130.737 bài của danh mục, 130.729 bài xuất hiện trong train; 8 bài còn lại chỉ nằm trong phiên val hoặc test nên mô hình gu không có vector cho chúng.
 
 \paragraph{Chia tập, seed và bài đích.} Các phiên được chia ngẫu nhiên 80/10/10 thành 73.924 phiên train, 9.241 val và 9.241 test (\texttt{random\_seed} 42). Trong mỗi phiên val và test, \emph{seed} là 5 bài đầu và \emph{bài đích} là bài thứ 6 (ADR 0003). Cách này khớp thẳng với câu hỏi ``bài kế tiếp'' và cho mỗi phiên đúng một bài đích, nên HitRate, NDCG và MRR dễ hiểu. Phiên có bài đích trùng một bài trong seed bị bỏ (29 phiên val, 35 phiên test), vì bài trong seed không bao giờ được gợi ý lại; còn lại 9.212 phiên val và 9.206 phiên test. Mỗi lần chia ghi một dấu vân tay sha256 của ba bảng, nên chạy lại ra cùng dấu vân tay nghĩa là ra đúng cùng một tập.
 
-\paragraph{Bộ phụ last.fm.} Để kiểm tra kết luận về chuyển bài không chỉ đúng với playlist sắp sẵn, nhóm dùng thêm lịch sử nghe thật của Music4All-Onion \cite{onion} (252.984.396 lượt nghe last.fm của 119.140 người, giấy phép CC BY 4.0). Phiên được cắt khi nghỉ quá 30 phút; bỏ lượt thiếu thời điểm, bỏ bài không có đặc trưng, gộp một bài phát lặp liên tiếp thành một lượt, giữ phiên từ 5 bài. Kết quả là 13.292.849 phiên trên 56.432 bài, chia 80/10/10 theo người nghe. Bộ này không có nhãn tông và năng lượng kiểu Spotify, nên tông được ước lượng từ HPCP của Essentia bằng hồ sơ tông Krumhansl \cite{krumhansl}, và năng lượng được thay bằng hạng phần trăm độ to (loudness EBU R128) trong danh mục. Bộ last.fm chỉ dùng cho phần so sánh điểm mix ở mục~\ref{sec:rule-vs-learned}, không dùng để học mô hình gu.
+\paragraph{Bộ phụ last.fm.} Để kiểm tra kết luận về chuyển bài không chỉ đúng với playlist sắp sẵn, nhóm dùng thêm lịch sử nghe thật của Music4All-Onion \cite{onion} (252.984.396 lượt nghe last.fm của 119.140 người, giấy phép CC BY 4.0). Phiên được cắt khi nghỉ quá 30 phút; bỏ lượt thiếu thời điểm, bỏ bài không có đặc trưng, gộp một bài phát lặp liên tiếp thành một lượt, giữ phiên từ 5 bài. Kết quả là 13.292.849 phiên trên 56.432 bài, chia 80/10/10 theo người nghe. Bộ này không có nhãn tông và năng lượng kiểu Spotify, nên tông được ước lượng từ HPCP của Essentia bằng hồ sơ tông Krumhansl \cite{krumhansl}, và năng lượng được thay bằng \emph{energy thay thế}: hạng phần trăm độ to (loudness EBU R128) trong danh mục. Bộ last.fm chỉ dùng cho phần so sánh điểm mix ở mục~\ref{sec:rule-vs-learned}, không dùng để học mô hình gu.
 
 \subsection{Điểm mix}\label{sec:mix}
 Điểm mix $\text{mix}(a, b) \in [0, 1]$ đo mức bài đang phát $a$ nối được sang ứng viên $b$, chỉ dựa vào đặc trưng âm thanh của hai bài.
@@ -108,7 +108,7 @@ Dùng hai mạng khác nhau vì chuyển bài có hướng: hạ năng lượng 
 \[
   \mathcal{L} = -\log \frac{\exp\big(s_{\text{learn}}(a, b^{+}) / \tau\big)}{\sum_{j=1}^{B} \exp\big(s_{\text{learn}}(a, b_j) / \tau\big)},
 \]
-bỏ những mẫu âm trùng bài với $b^{+}$. Học bằng AdamW (tốc độ học $10^{-3}$, weight decay $10^{-4}$), theo dõi loss trên 50.000 cặp val cố định để chọn epoch, giới hạn 30 phút. Loss val giảm từ 7,413 (chưa học) xuống 6,769 ở epoch 27; mức của một bộ chấm đều là $\ln 1.024 \approx 6{,}931$. Recall@10 trong batch trên cặp val là 0,035, gấp 3,6 lần ngẫu nhiên (0,0098). Trọng số được học bằng PyTorch rồi xuất ra file numpy, nên app tính lại điểm mix học bằng vài phép nhân ma trận mà không cần PyTorch.
+bỏ những mẫu âm trùng bài với $b^{+}$. Học bằng AdamW (tốc độ học $10^{-3}$, weight decay $10^{-4}$), theo dõi loss trên 50.000 cặp val cố định để chọn epoch, giới hạn 30 phút. Loss val giảm từ 7,413 (chưa học) xuống 6,769 ở epoch 27; mức của một bộ chấm đều là $\ln 1.024 \approx 6{,}931$. Recall@10 trong batch trên cặp val là 0,035, gấp 3,6 lần ngẫu nhiên (0,0098). Đây là lần chạy 0 dùng trong app; phần so sánh ở mục~\ref{sec:rule-vs-learned} học lại điểm mix học cho từng bộ dữ liệu nên ra số hơi khác (0,037). Trọng số được học bằng PyTorch rồi xuất ra file numpy, nên app tính lại điểm mix học bằng vài phép nhân ma trận mà không cần PyTorch.
 
 \subsection{Baseline và mô hình gu}\label{sec:taste}
 Mọi mô hình học trên các phiên train và trả về 100 ứng viên kèm điểm gu, không bao giờ gợi ý lại một bài đã có trong phiên. Hai baseline và ba mô hình gu dùng chung giao diện đó (\texttt{src/models/}).
