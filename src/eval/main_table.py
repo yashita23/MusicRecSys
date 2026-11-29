@@ -43,16 +43,30 @@ from src.rerank.mix_rule import MixWeights, RuleMix
 BEST_TASTE = "als"  # mô hình gu có NDCG@10 val cao nhất (#14–#16); cũng là mô hình #25 chọn cấu hình và app dùng
 
 
+COMPONENTS = tuple(f.name for f in dataclasses.fields(MixWeights))  # bpm, key, energy: thành phần của điểm mix theo luật
+WEIGHT_COLUMNS = tuple(f"w_{name}" for name in COMPONENTS)  # cột trọng số trong bảng (trống với dòng không dùng luật)
+
+
 @dataclasses.dataclass(frozen=True)
 class ConfigSpec:
-    """Một dòng bảng: tên, mô hình gu, loại mix (None: chỉ theo gu, α = 1), nhãn trên hình, và trọng số của mix theo
-    luật (None: trọng số #25 đã chọn; ablation #27 đặt trọng số riêng, vẫn giữ α của #25)."""
+    """Một dòng của bảng chính (#26) hoặc bảng ablation (#27): tên, mô hình gu, loại mix (None: chỉ theo gu, α = 1),
+    nhãn để đọc (hình, bản in), và trọng số của mix theo luật (None: trọng số #25 đã chọn; ablation đặt trọng số riêng,
+    vẫn giữ α của #25)."""
 
     name: str
     taste: str
     mix: str | None
     label: str
     weights: MixWeights | None = None
+
+    def rule_weights(self, chosen: MixWeights) -> MixWeights:
+        """Trọng số mix theo luật của dòng này: của riêng dòng (ablation) hoặc chosen (#25)."""
+        return self.weights if self.weights is not None else chosen
+
+    def weight_columns(self, chosen: MixWeights) -> dict[str, float | None]:
+        """Cột w_bpm, w_key, w_energy của dòng: trọng số mix theo luật, hoặc trống nếu dòng không dùng luật."""
+        w = self.rule_weights(chosen) if self.mix == RULE else None
+        return {col: (None if w is None else getattr(w, name)) for col, name in zip(WEIGHT_COLUMNS, COMPONENTS)}
 
 
 # Các dòng của bảng chính theo spec §7, theo thứ tự trong bảng
@@ -68,7 +82,6 @@ SPECS = (
 SPEC_OF = {spec.name: spec for spec in SPECS}
 CONFIGS = tuple(spec.name for spec in SPECS)
 KEYS = ("config", "run")
-WEIGHT_COLUMNS = ("w_bpm", "w_key", "w_energy")  # trọng số của mix theo luật (trống với dòng không dùng luật)
 # giống nhau mọi lần chạy: summarize giữ nguyên, không lấy trung bình
 DESCRIPTORS = ("alpha", *WEIGHT_COLUMNS, "n_sessions", "n_pairs")
 SETTINGS = "settings"  # cột của main_runs.csv: cài đặt của lần chấm (JSON), để không trộn kết quả khác cài đặt
@@ -131,15 +144,16 @@ class Inputs:
     tracks: pd.DataFrame
     sessions: pd.DataFrame
     eval_targets: pd.DataFrame
-    params: dict[str, dict]  # als, item2vec → tham số đã chọn ({model}_params.json)
+    params: dict[str, dict]  # mô hình có embedding (als, item2vec) → tham số đã chọn ({model}_params.json)
     rule_weights: MixWeights
     rule_alpha: float
     learned_alpha: float
     mix_source: str
-    grid: pd.DataFrame       # grid.csv của #25 (để vẽ hình)
+    grid: pd.DataFrame | None  # grid.csv của #25 (để vẽ hình); None nếu không đọc
 
     @classmethod
-    def load(cls, root: str | Path) -> Inputs:
+    def load(cls, root: str | Path, embedding_models: Sequence[str] = ("als", "item2vec"), with_grid: bool = True) -> Inputs:
+        """Đọc dữ liệu, cấu hình #25 và chỉ những file cần: {model}_params.json của embedding_models, grid.csv nếu with_grid."""
         root = Path(root)
         mix = MixParams.load(find_file(root, MIX_PARAMS))
         if not mix.source.startswith(f"{GRID_SOURCE}: {BEST_TASTE},") or mix.learned_alpha is None:
@@ -147,11 +161,11 @@ class Inputs:
                              f"(source: {mix.source!r}, learned.alpha: {mix.learned_alpha}); chạy notebook 15 trước, "
                              f"test chỉ chấm một lần")
         params = {m: json.loads(find_file(root, f"{m}_params.json").read_text(encoding="utf-8"))["params"]
-                  for m in ("als", "item2vec")}
+                  for m in embedding_models}
         return cls(
             pd.read_parquet(find_file(root, "tracks.parquet")), pd.read_parquet(find_file(root, "sessions.parquet")),
             pd.read_parquet(find_file(root, "eval_targets.parquet")), params, mix.rule_weights, mix.rule_alpha,
-            mix.learned_alpha, mix.source, pd.read_csv(find_file(root, GRID_FILE)),
+            mix.learned_alpha, mix.source, pd.read_csv(find_file(root, GRID_FILE)) if with_grid else None,
         )
 
 
@@ -227,20 +241,10 @@ class RunModels:
         """(mô hình gu, điểm mix, α) của một dòng bảng."""
         taste = self.taste(spec.taste)
         if spec.mix == RULE:
-            return taste, RuleMix(self.inputs.tracks, rule_weights(spec, self.inputs)), self.inputs.rule_alpha
+            return taste, RuleMix(self.inputs.tracks, spec.rule_weights(self.inputs.rule_weights)), self.inputs.rule_alpha
         if spec.mix == LEARNED:
             return taste, self.learned_mix(), self.inputs.learned_alpha
         return taste, None, 1.0
-
-
-def rule_weights(spec: ConfigSpec, inputs: Inputs) -> MixWeights:
-    """Trọng số mix theo luật của một dòng: của riêng dòng đó (ablation) hoặc của #25."""
-    return spec.weights if spec.weights is not None else inputs.rule_weights
-
-
-def weight_columns(spec: ConfigSpec, inputs: Inputs) -> dict[str, float | None]:
-    w = rule_weights(spec, inputs) if spec.mix == RULE else None
-    return {col: (None if w is None else getattr(w, col.removeprefix("w_"))) for col in WEIGHT_COLUMNS}
 
 
 def run_settings(inputs: Inputs, n_smooth: int, random_seed: int, training: Training) -> str:
@@ -273,7 +277,7 @@ def score_runs(inputs: Inputs, out_dir: str | Path, runs: Sequence[int] = RUNS, 
                 continue
             model, mix, alpha = models.config(spec)
             t0 = time.perf_counter()
-            row = {"config": spec.name, "run": run, **weight_columns(spec, inputs),
+            row = {"config": spec.name, "run": run, **spec.weight_columns(inputs.rule_weights),
                    **evaluate_config(model, inputs.tracks, inputs.eval_targets, mix, alpha, n_smooth, random_seed),
                    SETTINGS: settings}
             rows.append(row)
@@ -345,39 +349,78 @@ def plot_final_tradeoff(grid: pd.DataFrame, table: pd.DataFrame, path: str | Pat
     return out
 
 
-def main(argv: list[str] | None = None) -> pd.DataFrame:
-    ap = argparse.ArgumentParser(description="Bảng kết quả chính trên test, 3 lần chạy (#26)")
-    ap.add_argument("--input", required=True, help="Thư mục gốc chứa tracks, sessions, eval_targets, als_params.json, "
-                    "item2vec_params.json, mix_params.json và grid.csv của #25")
+@dataclasses.dataclass(frozen=True)
+class TableJob:
+    """Một bảng chấm trên test theo lần chạy: bảng chính (#26) hoặc ablation (#27). Phần khác nhau giữa hai CLI."""
+
+    description: str
+    specs: Callable[[Inputs], Sequence[ConfigSpec]]  # các dòng của bảng, tính từ cấu hình #25
+    runs_file: str
+    table_file: str
+    embedding_models: tuple[str, ...]  # {model}_params.json cần đọc
+    with_grid: bool                    # cần grid.csv (để vẽ hình)
+    training_flags: bool               # có ghi đè huấn luyện SASRec/mix học để thử nhanh
+    columns: tuple[str, ...]           # cột in ra cuối cùng
+    finish: Callable[[Inputs, pd.DataFrame, Path], None] | None = None  # việc thêm sau khi có bảng (vẽ hình)
+
+
+def run_job(job: TableJob, argv: list[str] | None = None) -> pd.DataFrame:
+    """CLI chung: đọc input, chấm mọi (dòng, lần chạy) còn thiếu, ghi bảng trung bình ± độ lệch chuẩn, in kết quả."""
+    ap = argparse.ArgumentParser(description=job.description)
+    files = ", ".join(["tracks, sessions, eval_targets", *(f"{m}_params.json" for m in job.embedding_models),
+                       "mix_params.json" + (" và grid.csv của #25" if job.with_grid else " của #25")])
+    ap.add_argument("--input", required=True, help=f"Thư mục gốc chứa {files}")
     ap.add_argument("--out", required=True)
     ap.add_argument("--runs", type=int, nargs="+", default=list(RUNS), help="Các lần chạy (cũng là random_seed)")
     ap.add_argument("--n-smooth", type=int, default=N_SMOOTH, help="Số phiên test để sinh chuỗi đo độ mượt")
     ap.add_argument("--random-seed", type=int, default=RANDOM_SEED, help="random_seed của mẫu phiên đo độ mượt")
-    quick = "chỉ để thử nhanh trên dữ liệu giả, không dùng khi chấm test thật"
-    ap.add_argument("--sasrec-max-epochs", type=int, help=f"Ghi đè SASRecParams.max_epochs ({quick})")
-    ap.add_argument("--sasrec-minutes", type=float, help=f"Ghi đè SASRecParams.minutes ({quick})")
-    ap.add_argument("--mix-max-epochs", type=int, help=f"Ghi đè MixTrainParams.max_epochs ({quick})")
-    ap.add_argument("--mix-minutes", type=float, help=f"Ghi đè MixTrainParams.minutes ({quick})")
+    if job.training_flags:
+        quick = "chỉ để thử nhanh trên dữ liệu giả, không dùng khi chấm test thật"
+        ap.add_argument("--sasrec-max-epochs", type=int, help=f"Ghi đè SASRecParams.max_epochs ({quick})")
+        ap.add_argument("--sasrec-minutes", type=float, help=f"Ghi đè SASRecParams.minutes ({quick})")
+        ap.add_argument("--mix-max-epochs", type=int, help=f"Ghi đè MixTrainParams.max_epochs ({quick})")
+        ap.add_argument("--mix-minutes", type=float, help=f"Ghi đè MixTrainParams.minutes ({quick})")
     args = ap.parse_args(argv)
-    training = Training(args.sasrec_max_epochs, args.sasrec_minutes, args.mix_max_epochs, args.mix_minutes)
+    training = (Training(args.sasrec_max_epochs, args.sasrec_minutes, args.mix_max_epochs, args.mix_minutes)
+                if job.training_flags else Training())
     t0 = time.perf_counter()
     try:
-        inputs = Inputs.load(args.input)
-        runs = score_runs(inputs, args.out, args.runs, args.n_smooth, args.random_seed, training)
+        inputs = Inputs.load(args.input, job.embedding_models, job.with_grid)
+        specs = job.specs(inputs)
+        runs = score_runs(inputs, args.out, args.runs, args.n_smooth, args.random_seed, training, specs=specs,
+                          runs_file=job.runs_file)
     except ValueError as e:
         ap.error(str(e))
     table = summarize(runs)
     out = Path(args.out)
-    table.to_csv(out / TABLE_FILE, index=False)
-    plot_final_tradeoff(inputs.grid, table, out / FIGURE_FILE)
-    cols = ["config", "n_runs", "alpha", "ndcg_mean", "ndcg_std", "hit_rate_mean", "mrr_mean", "mixable_pct_mean",
-            "mixable_pct_std", "key_compatible_pct_mean", "bpm_delta_pct_mean", "energy_gap_mean"]
-    print(table[[c for c in cols if c in table]].to_string(index=False, float_format=lambda x: f"{x:.4f}"))
-    incomplete = [c for c in CONFIGS if c not in set(table.loc[table["n_runs"] >= len(RUNS), "config"])]
+    table.to_csv(out / job.table_file, index=False)
+    if job.finish is not None:
+        job.finish(inputs, table, out)
+    print(table[[c for c in job.columns if c in table]].to_string(index=False, float_format=lambda x: f"{x:.4f}"))
+    complete = set(table.loc[table["n_runs"] >= len(RUNS), "config"])
+    incomplete = [s.name for s in specs if s.name not in complete]
     if incomplete:
-        print(f"CẢNH BÁO: bảng chính cần {len(RUNS)} lần chạy cho mỗi cấu hình; chưa đủ ở {incomplete}")
+        print(f"CẢNH BÁO: cần {len(RUNS)} lần chạy cho mỗi dòng; chưa đủ ở {incomplete}")
     print(f"{time.perf_counter() - t0:.0f} giây")
     return table
+
+
+MAIN_JOB = TableJob(
+    description="Bảng kết quả chính trên test, 3 lần chạy (#26)",
+    specs=lambda inputs: SPECS,
+    runs_file=RUNS_FILE,
+    table_file=TABLE_FILE,
+    embedding_models=("als", "item2vec"),
+    with_grid=True,
+    training_flags=True,
+    columns=("config", "n_runs", "alpha", "ndcg_mean", "ndcg_std", "hit_rate_mean", "mrr_mean", "mixable_pct_mean",
+             "mixable_pct_std", "key_compatible_pct_mean", "bpm_delta_pct_mean", "energy_gap_mean"),
+    finish=lambda inputs, table, out: plot_final_tradeoff(inputs.grid, table, out / FIGURE_FILE),
+)
+
+
+def main(argv: list[str] | None = None) -> pd.DataFrame:
+    return run_job(MAIN_JOB, argv)
 
 
 if __name__ == "__main__":

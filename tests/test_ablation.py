@@ -19,19 +19,13 @@ def test_dropping_the_only_nonzero_component_is_an_error():
         ablated_weights(MixWeights(1.0, 0.0, 0.0))
 
 
-@pytest.fixture(scope="module")
-def fake():
-    from src.data.fake import make_fake_dataset
-
-    return make_fake_dataset(n_sessions=200, n_tracks=400, random_seed=4)
-
-
-def test_cli_scores_each_ablation_with_the_chosen_alpha_for_each_run_then_writes_the_table(fake, tmp_path):
-    from test_main_table import write_inputs
-
+def test_cli_scores_each_ablation_with_the_chosen_alpha_for_each_run_then_writes_the_table(write_inputs, tmp_path):
     from src.eval.ablation import main
 
-    write_inputs(fake, tmp_path / "input")  # cấu hình #25: w 0,4/0,4/0,2, α 0,6
+    write_inputs(tmp_path / "input")  # cấu hình #25: w 0,4/0,4/0,2, α 0,6
+    # ablation chỉ cần ALS và mix theo luật: không đòi item2vec_params.json, grid.csv
+    (tmp_path / "input" / "item2vec" / "item2vec_params.json").unlink()
+    (tmp_path / "input" / "grid" / "grid.csv").unlink()
     out = tmp_path / "out"
     main(["--input", str(tmp_path / "input"), "--out", str(out), "--runs", "0", "1", "--n-smooth", "6"])
     runs = pd.read_csv(out / "ablation_runs.csv")

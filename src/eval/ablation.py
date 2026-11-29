@@ -10,19 +10,14 @@ kết quả khác cài đặt như #26. Ghi ablation_runs.csv (từng lần ch�
 """
 from __future__ import annotations
 
-import argparse
-import time
-from dataclasses import asdict, fields
-from pathlib import Path
+from dataclasses import asdict
 
 import pandas as pd
 
 from src.eval.grid import RULE
-from src.eval.main_table import BEST_TASTE, RUNS, ConfigSpec, Inputs, score_runs, summarize
-from src.eval.sweep import N_SMOOTH, RANDOM_SEED
+from src.eval.main_table import BEST_TASTE, COMPONENTS, ConfigSpec, Inputs, TableJob, run_job
 from src.rerank.mix_rule import MixWeights
 
-COMPONENTS = tuple(f.name for f in fields(MixWeights))  # bpm, key, energy
 COMPONENT_LABELS = {"bpm": "BPM", "key": "tông", "energy": "năng lượng"}
 RUNS_FILE, TABLE_FILE = "ablation_runs.csv", "ablation.csv"
 
@@ -50,32 +45,25 @@ def ablation_specs(weights: MixWeights) -> tuple[ConfigSpec, ...]:
     )
 
 
+def _specs(inputs: Inputs) -> tuple[ConfigSpec, ...]:
+    return ablation_specs(inputs.rule_weights)
+
+
+ABLATION_JOB = TableJob(
+    description="Ablation BPM, tông, năng lượng của điểm mix theo luật trên test (#27)",
+    specs=_specs,
+    runs_file=RUNS_FILE,
+    table_file=TABLE_FILE,
+    embedding_models=(BEST_TASTE,),  # chỉ ALS: không cần item2vec_params.json
+    with_grid=False,                 # không vẽ hình: không cần grid.csv
+    training_flags=False,            # chỉ học ALS
+    columns=("config", "n_runs", "alpha", "w_bpm", "w_key", "w_energy", "ndcg_mean", "ndcg_std", "mixable_pct_mean",
+             "mixable_pct_std", "key_compatible_pct_mean", "bpm_delta_pct_mean", "energy_gap_mean"),
+)
+
+
 def main(argv: list[str] | None = None) -> pd.DataFrame:
-    ap = argparse.ArgumentParser(description="Ablation BPM, tông, năng lượng của điểm mix theo luật trên test (#27)")
-    ap.add_argument("--input", required=True, help="Như bảng chính #26: tracks, sessions, eval_targets, als_params.json, "
-                    "item2vec_params.json, mix_params.json và grid.csv của #25")
-    ap.add_argument("--out", required=True)
-    ap.add_argument("--runs", type=int, nargs="+", default=list(RUNS), help="Các lần chạy (cũng là random_seed)")
-    ap.add_argument("--n-smooth", type=int, default=N_SMOOTH, help="Số phiên test để sinh chuỗi đo độ mượt")
-    ap.add_argument("--random-seed", type=int, default=RANDOM_SEED, help="random_seed của mẫu phiên đo độ mượt")
-    args = ap.parse_args(argv)
-    t0 = time.perf_counter()
-    try:
-        inputs = Inputs.load(args.input)
-        specs = ablation_specs(inputs.rule_weights)
-        runs = score_runs(inputs, args.out, args.runs, args.n_smooth, args.random_seed, specs=specs, runs_file=RUNS_FILE)
-    except ValueError as e:
-        ap.error(str(e))
-    table = summarize(runs)
-    table.to_csv(Path(args.out) / TABLE_FILE, index=False)
-    cols = ["config", "n_runs", "alpha", "w_bpm", "w_key", "w_energy", "ndcg_mean", "ndcg_std", "mixable_pct_mean",
-            "mixable_pct_std", "key_compatible_pct_mean", "bpm_delta_pct_mean", "energy_gap_mean"]
-    print(table[[c for c in cols if c in table]].to_string(index=False, float_format=lambda x: f"{x:.4f}"))
-    incomplete = [s.name for s in specs if s.name not in set(table.loc[table["n_runs"] >= len(RUNS), "config"])]
-    if incomplete:
-        print(f"CẢNH BÁO: cần {len(RUNS)} lần chạy cho mỗi dòng; chưa đủ ở {incomplete}")
-    print(f"{time.perf_counter() - t0:.0f} giây")
-    return table
+    return run_job(ABLATION_JOB, argv)
 
 
 if __name__ == "__main__":

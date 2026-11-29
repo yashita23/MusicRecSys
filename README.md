@@ -67,7 +67,7 @@ Mỗi notebook clone repo từ GitHub và gọi hàm trong `src/`. Từ notebook
 | `14_export_artifacts` | #20 | `titeohihi/mixnext-splited`, `mixnext-embeddings`, `mixnext-item2vec`, `mixnext-mix-learned`, `mixnext-grid` | Dataset `mixnext-artifacts`: mọi file app đọc (`artifacts/`), tải về và giải nén vào `artifacts/` của repo |
 | `15_grid` | #25 | `titeohihi/mixnext-splited`, `mixnext-embeddings`, `mixnext-item2vec`, `mixnext-mix-learned` | Dataset `mixnext-grid`: `grid.csv` (21 bộ w × 11 α cho mix theo luật, 11 α cho mix học, trên 2.000 phiên val) và `mix_params.json` (cấu hình đã chọn); `grid.csv` được commit vào `reports/` |
 | `16_main_table` | #26 | `titeohihi/mixnext-splited`, `mixnext-embeddings`, `mixnext-item2vec`, `mixnext-grid` | Không đăng Dataset: `main_runs.csv`, `main_table.csv` (bảng kết quả chính trên test, 3 lần chạy) và `fig_tradeoff.png`, commit vào `reports/`. Cần **GPU** |
-| `17_ablation` | #27 | như notebook 16 | Không đăng Dataset: `ablation_runs.csv`, `ablation.csv` (bỏ lần lượt BPM, tông, năng lượng khỏi điểm mix theo luật, trên test, 3 lần chạy), commit `ablation.csv` vào `reports/` |
+| `17_ablation` | #27 | `titeohihi/mixnext-splited`, `mixnext-embeddings`, `mixnext-grid` | Không đăng Dataset: `ablation_runs.csv`, `ablation.csv` (bỏ lần lượt BPM, tông, năng lượng khỏi điểm mix theo luật, trên test, 3 lần chạy), commit `ablation.csv` vào `reports/` |
 
 Bật Internet ở mọi notebook (để clone repo và `pip install`). Chỉ cần CPU, trừ notebook 07 (SASRec), 11 và 16 cần GPU. Các Dataset đều để **Private** vì sinh từ MPD.
 

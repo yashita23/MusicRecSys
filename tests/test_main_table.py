@@ -28,13 +28,6 @@ def test_summarize_gives_mean_and_sample_std_over_runs_in_spec_order():
     assert table.set_index("config").loc["popularity", "ndcg_std"] == 0.0
 
 
-@pytest.fixture(scope="module")
-def fake():
-    from src.data.fake import make_fake_dataset
-
-    return make_fake_dataset(n_sessions=200, n_tracks=400, random_seed=4)
-
-
 @pytest.mark.parametrize("weights, alpha", [(None, 1.0), ((0.4, 0.4, 0.2), 0.6), ((0.0, 1.0, 0.0), 0.0)])
 def test_one_configuration_scores_test_like_reranking_then_evaluating_and_generating_chains(fake, weights, alpha):
     from dataclasses import asdict
@@ -69,42 +62,13 @@ def test_one_configuration_scores_test_like_reranking_then_evaluating_and_genera
     assert row["alpha"] == alpha
 
 
-def write_inputs(fake, root, mix_source="grid search #25: als, 2000 phiên val, random_seed 42 (grid.csv)"):
-    """Bố cục như Kaggle Input: dữ liệu đã chia, params của ALS và item2vec (nhỏ cho dữ liệu giả), output #25."""
-    import json
-
-    from src.data.fake import write_fake
-    from src.export_artifacts import MixParams
-    from src.rerank.mix_rule import MixWeights
-
-    write_fake(fake, root / "splited")
-    (root / "als").mkdir(parents=True)
-    (root / "als" / "als_params.json").write_text(json.dumps(
-        {"params": {"factors": 4, "regularization": 0.1, "decay": 0.5}, "grid": [{"ndcg": 0.05}]}), encoding="utf-8")
-    (root / "item2vec").mkdir()
-    (root / "item2vec" / "item2vec_params.json").write_text(json.dumps(
-        {"params": {"window": 3, "vector_size": 8, "epochs": 2, "ns_exponent": -0.5, "normalize": False, "decay": 0.5},
-         "grid": [{"ndcg": 0.03}]}), encoding="utf-8")
-    (root / "grid").mkdir()
-    params = MixParams(MixWeights(0.4, 0.4, 0.2), 0.6, 0.2, source=mix_source)
-    (root / "grid" / "mix_params.json").write_text(json.dumps(params.to_json(), ensure_ascii=False), encoding="utf-8")
-    grid = pd.DataFrame([
-        {"mix": "rule", "w_bpm": 0.4, "w_key": 0.4, "w_energy": 0.2, "alpha": a, "ndcg": 0.1 - 0.05 * (1 - a),
-         "mixable_pct": 5 + 20 * (1 - a), "chosen": a == 0.6} for a in (0.0, 0.6, 1.0)
-    ] + [
-        {"mix": "learned", "w_bpm": None, "w_key": None, "w_energy": None, "alpha": a, "ndcg": 0.1 - 0.01 * (1 - a),
-         "mixable_pct": 5 + 5 * (1 - a), "chosen": a == 0.2} for a in (0.0, 0.2, 1.0)
-    ])
-    grid.to_csv(root / "grid" / "grid.csv", index=False)
-
-
 FAST = ["--n-smooth", "6", "--sasrec-max-epochs", "1", "--mix-max-epochs", "1"]
 
 
-def test_cli_scores_every_configuration_for_each_run_then_writes_table_and_figure(fake, tmp_path):
+def test_cli_scores_every_configuration_for_each_run_then_writes_table_and_figure(write_inputs, tmp_path):
     from src.eval.main_table import main
 
-    write_inputs(fake, tmp_path / "input")
+    write_inputs(tmp_path / "input")
     out = tmp_path / "out"
     main(["--input", str(tmp_path / "input"), "--out", str(out), "--runs", "0", "1", *FAST])
     runs = pd.read_csv(out / "main_runs.csv")
@@ -121,10 +85,10 @@ def test_cli_scores_every_configuration_for_each_run_then_writes_table_and_figur
     assert (out / "fig_tradeoff.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
 
 
-def test_cli_resumes_by_skipping_configurations_already_scored_with_the_same_settings(fake, tmp_path):
+def test_cli_resumes_by_skipping_configurations_already_scored_with_the_same_settings(write_inputs, tmp_path):
     from src.eval.main_table import main
 
-    write_inputs(fake, tmp_path / "input")
+    write_inputs(tmp_path / "input")
     out = tmp_path / "out"
     args = ["--input", str(tmp_path / "input"), "--out", str(out), "--runs", "0", *FAST]
     main(args)
@@ -136,11 +100,11 @@ def test_cli_resumes_by_skipping_configurations_already_scored_with_the_same_set
     assert len(again) == len(CONFIGS) and (again["ndcg"] == -1.0).all()
 
 
-def test_cli_refuses_to_mix_results_scored_with_other_settings(fake, tmp_path):
+def test_cli_refuses_to_mix_results_scored_with_other_settings(write_inputs, tmp_path):
     from src.eval.main_table import main
 
     # Bản thử nhanh (mẫu 6 phiên) đã ghi vào out: chạy với mẫu khác không được trộn vào cùng bảng
-    write_inputs(fake, tmp_path / "input")
+    write_inputs(tmp_path / "input")
     out = tmp_path / "out"
     main(["--input", str(tmp_path / "input"), "--out", str(out), "--runs", "0", *FAST])
     other = [a if a != "6" else "8" for a in FAST]
@@ -153,20 +117,20 @@ def test_cli_refuses_to_mix_results_scored_with_other_settings(fake, tmp_path):
     "mặc định: trọng số của #12, α của #19 (reports/sweep_v1.csv)",       # chưa chạy grid search
     "grid search #25: item2vec, 2000 phiên val, random_seed 42 (grid.csv)",  # chọn trên mô hình gu khác ALS
 ])
-def test_refuses_to_score_test_before_the_configuration_is_chosen_on_val_for_als(fake, tmp_path, source):
+def test_refuses_to_score_test_before_the_configuration_is_chosen_on_val_for_als(write_inputs, tmp_path, source):
     from src.eval.main_table import main
 
     # Issue #26: chỉ đánh giá trên test một lần, sau khi đã chốt cấu hình (mix_params.json do grid search #25 ghi)
-    write_inputs(fake, tmp_path / "input", mix_source=source)
+    write_inputs(tmp_path / "input", mix_source=source)
     with pytest.raises(SystemExit):
         main(["--input", str(tmp_path / "input"), "--out", str(tmp_path / "out"), *FAST])
     assert not (tmp_path / "out" / "main_runs.csv").exists()
 
 
-def test_refuses_to_run_without_the_grid_table_needed_for_the_final_figure(fake, tmp_path):
+def test_refuses_to_run_without_the_grid_table_needed_for_the_final_figure(write_inputs, tmp_path):
     from src.eval.main_table import main
 
-    write_inputs(fake, tmp_path / "input")
+    write_inputs(tmp_path / "input")
     (tmp_path / "input" / "grid" / "grid.csv").unlink()
     with pytest.raises(SystemExit):
         main(["--input", str(tmp_path / "input"), "--out", str(tmp_path / "out"), *FAST])
