@@ -11,6 +11,7 @@
 \usepackage{enumitem}
 \usepackage{booktabs}
 \usepackage{tabularx}
+\usepackage{array}
 \usepackage{longtable}
 \usepackage{graphicx}
 \usepackage{xcolor}
@@ -26,8 +27,6 @@
 
 % Chỗ còn phải viết: chữ đỏ nghiêng, tìm "canviet" trong sections/ để biết còn thiếu gì.
 \newcommand{\canviet}[1]{{\color{red!70!black}\itshape [Cần viết: #1]}}
-% Vai phụ trách một mục (A, B, C theo spec §10).
-\newcommand{\phutrach}[1]{\par{\small\color{black!55}Phụ trách: #1}\par}
 % Hình: có file thì chèn, chưa có thì hiện khung chờ kèm tên file và ticket tạo ra nó.
 \newcommand{\hinh}[3]{%  #1 file, #2 chú thích, #3 ticket tạo hình
   \begin{figure}[htbp]\centering
@@ -45,23 +44,35 @@
 
 \begin{titlepage}
   \centering
-  {\large ĐẠI HỌC BÁCH KHOA HÀ NỘI · MÔN IT4613}\\[3cm]
-  {\Huge\bfseries MixNext}\\[0.6cm]
-  {\Large Gợi ý bài hát tiếp theo vừa hợp gu vừa chuyển bài mượt}\\[0.3cm]
-  {\large\itshape Transition-aware Playlist Continuation}\\[2.5cm]
-  {\large Báo cáo bài tập lớn}\\[1.5cm]
-  \begin{tabular}{llll}
-    \toprule
-    \textbf{Vai} & \textbf{Họ tên} & \textbf{MSSV} & \textbf{Phụ trách chính} \\
-    \midrule
-    A & Nguyễn Hoàng Vũ  & 20235251 & dữ liệu, đặc trưng, điểm mix \\
-    B & Bùi Công Hoan    & 20235083 & mô hình gu, đánh giá \\
-    C & Nguyễn Công Minh & 20235161 & xếp lại, giải thích, demo \\
-    \bottomrule
-  \end{tabular}
+  {\large\bfseries ĐẠI HỌC BÁCH KHOA HÀ NỘI}\\[0.35cm]
+  {\large\bfseries TRƯỜNG CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG}\\[0.9cm]
+  \includegraphics[height=5.2cm]{img/logo_hust.png}\\[0.9cm]
+  {\fontsize{24}{30}\selectfont\bfseries BÁO CÁO BÀI TẬP LỚN}\\[0.5cm]
+  {\Large\bfseries Đề tài: MixNext -- Gợi ý bài hát tiếp theo\\[0.15cm] vừa hợp gu vừa chuyển bài mượt}\\[0.25cm]
+  {\large\itshape (Transition-aware Playlist Continuation)}\\[1.1cm]
+  \begin{tabular}{@{}p{0.36\linewidth}@{}c@{\hspace{0.03\linewidth}}>{\centering\arraybackslash}p{0.55\linewidth}@{}}
+    \textbf{Lớp} & : & \textbf{172918} \\[0.1cm]
+    \textbf{Học phần} & : & \textbf{Hệ gợi ý} \\[0.1cm]
+    \textbf{Mã học phần} & : & \textbf{IT4613} \\[0.1cm]
+    \textbf{Giảng viên hướng dẫn} & : & \textbf{PGS.TS. Nguyễn Thị Kim Anh} \\
+  \end{tabular}\\[0.9cm]
+  {\raggedright\textbf{Danh sách thành viên nhóm:}\par}\vspace{0.4cm}
+  {\renewcommand{\arraystretch}{1.6}%
+  \begin{tabular}{|>{\centering\arraybackslash}p{0.47\linewidth}|>{\centering\arraybackslash}p{0.47\linewidth}|}
+    \hline
+    \textbf{Họ và tên} & \textbf{MSSV} \\ \hline
+    Nguyễn Hoàng Vũ & 20235251 \\ \hline
+    Bùi Công Hoan & 20235083 \\ \hline
+    Nguyễn Công Minh & 20235161 \\ \hline
+  \end{tabular}}
   \vfill
-  {\large 12/2026}
+  {\large\bfseries Hà Nội, tháng 12 năm 2026}
 \end{titlepage}
+
+\section*{Tóm tắt}
+MixNext giải bài toán gợi ý bài hát tiếp theo cho một phiên nghe với hai mục tiêu cùng lúc: bài kế tiếp phải hợp gu của phiên, và phải nối mượt từ bài đang phát theo tiêu chí của DJ (nhịp, tông, năng lượng). Hệ gợi ý có hai tầng: mô hình gu (ALS, item2vec, SASRec, so với hai baseline) chọn 100 ứng viên, rồi bước xếp lại cân điểm gu với điểm mix bằng một tham số $\alpha$. Nhóm so sánh hai cách tính điểm mix: luật DJ (lệch BPM, vòng Camelot, chênh năng lượng) và điểm mix học bằng học tương phản từ 4,5 triệu cặp bài liền nhau trong playlist thật.
+
+Trên 92.406 playlist của Million Playlist Dataset ghép đặc trưng âm thanh, xếp lại theo luật ở $\alpha = 0{,}6$ đưa tỉ lệ cặp mix được của chuỗi 10 bài từ 5,8\% lên 22,5\% (gấp 3,9 lần), đổi lại NDCG@10 giảm 10,3\% trên test; điểm mix học tăng tỉ lệ này lên 7,4\% mà NDCG@10 chỉ giảm 1,1\%. Trên cả MPD lẫn lịch sử nghe last.fm, cặp bài liền nhau thật chỉ mượt hơn ngẫu nhiên khoảng 1,4 điểm phần trăm, nên muốn chuyển bài mượt kiểu DJ thì phải trả bằng độ chính xác; đường đánh đổi theo $\alpha$ cho thấy cái giá đó. Hệ thống thử nghiệm là một app Streamlit chạy trên laptop, có thanh trượt $\alpha$, hàng đợi kèm giải thích, so sánh với baseline và trình phát Spotify nhúng.
 
 \tableofcontents
 \newpage
@@ -72,6 +83,20 @@
 \input{sections/4_dung_lai}
 \input{sections/5_kho_khan}
 \input{sections/6_ket_luan}
+
+\section*{Phân công công việc}
+\addcontentsline{toc}{section}{Phân công công việc}
+Mỗi thành viên phụ trách một tầng của hệ thống và đều viết mã; số trong ngoặc là ticket trên GitHub.
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.2\linewidth}>{\raggedright\arraybackslash}p{0.47\linewidth}>{\raggedright\arraybackslash}p{0.27\linewidth}@{}}
+\toprule
+Thành viên & Công việc & Phần báo cáo và trình bày \\
+\midrule\endhead
+Nguyễn Hoàng Vũ (20235251) & Dữ liệu và điểm mix: đo độ phủ ghép đặc trưng (\#1); pipeline lấy mẫu, ghép, lọc (\#5); chuẩn hóa BPM, mã Camelot, năng lượng (\#6); chia tập, seed và bài đích (\#7); điểm mix theo luật (\#12); chỉ số độ mượt và tỉ lệ cặp mix được (\#13); điểm mix học bằng InfoNCE (\#23); so sánh điểm mix học với luật (\#24) & Mục 1; 2.1--2.3; 5.1; 6.1. Trình bày: bài toán, dữ liệu, điểm mix \\
+Bùi Công Hoan (20235083) & Mô hình gu và đánh giá: baseline Popularity và item-kNN liền kề (\#9); ALS và vector phiên (\#14); item2vec (\#15); SASRec (\#16); quét $\alpha$ (\#19); grid search trọng số và $\alpha$ (\#25); bảng kết quả 3 lần chạy (\#26); ablation (\#27); bộ phụ last.fm và thí nghiệm điểm mix trên last.fm (\#54--\#57) & Mục 2.4, 2.6, 2.7; 5.2; 6.1--6.3. Trình bày: mô hình gu, kết quả, đường đánh đổi \\
+Nguyễn Công Minh (20235161) & Xếp lại, demo và tài liệu: đề xuất đề tài (\#10); prototype app (\#11); xếp lại theo $\alpha$ (\#17); sinh chuỗi tham lam (\#18); xuất artifacts cho app (\#20); demo v1 và v2 (\#21, \#28); nghe thử chuyển bài (\#34); khung báo cáo và bảng khai báo (\#22); slide (\#30); đóng gói nộp bài (\#31) & Mục 2.5; 3; 4; 5.3; 6.4--6.5. Trình bày: demo, kết luận, giới hạn, phần dùng lại \\
+\bottomrule
+\end{longtable}}
 
 \begin{thebibliography}{99}
   \bibitem{mpd} C.-W. Chen, P. Lamere, M. Schedl, H. Zamani. \emph{RecSys Challenge 2018: Automatic Music Playlist Continuation}. RecSys 2018.

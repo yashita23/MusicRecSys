@@ -4,7 +4,7 @@ Khung báo cáo theo 6 mục của L0 (spec §13, ticket #22). Nội dung viết
 
 ## Ai viết mục nào
 
-Vai A, B, C theo spec §10. Đầu mỗi file cũng ghi vai phụ trách.
+Vai A, B, C theo spec §10, chỉ để chia việc trong nhóm: đầu mỗi file ghi vai phụ trách trong chú thích (`%`), bản PDF không in vai.
 
 | File | Mục | Phụ trách |
 | --- | --- | --- |

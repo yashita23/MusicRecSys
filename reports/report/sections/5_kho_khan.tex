@@ -1,8 +1,7 @@
 % Mục 5 theo L0: Khó khăn và cách vượt qua (spec §13). Mỗi vai viết mục con của mình.
 \section{Khó khăn và cách vượt qua}\label{sec:hard}
-\phutrach{A, B, C (mỗi người một mục con)}
 
-\subsection{Dữ liệu (A)}
+\subsection{Dữ liệu}
 \begin{itemize}
   \item \textbf{MPD chính thức bị gỡ.} Bản MPD trên AIcrowd không còn tải được (11/2026). Nhóm dùng bản sao không chính thức \path{himanshuwagh/spotify-million} trên Kaggle, chọn bản còn giữ JSON gốc (có \texttt{track\_uri} và thứ tự bài trong playlist) thay vì các bản đã gộp thành bảng mất thứ tự. Vì giấy phép MPD cấm phân phối lại, dữ liệu chỉ nằm trong Kaggle Dataset để riêng tư; báo cáo và bảng khai báo ghi rõ đây là bản sao không chính thức (ADR 0001).
   \item \textbf{API audio features của Spotify bị khóa} với ứng dụng mới từ 27/11/2024, nên không tự lấy được BPM, tông, năng lượng. Nhóm đo độ phủ trước khi chọn: bộ \path{krishsharma0413/2-million-songs-from-mpd-with-audio-features} phủ 99,98\% bài và 100\% lượt trên mẫu 100.000 playlist; tính riêng bài dùng được (tempo $> 0$, tông xác định) là 99,89\% bài, 99,97\% lượt. Nhờ đo sớm ở tuần 1, bộ dự phòng và phương án tự trích đặc trưng bằng librosa (spec §12) không phải dùng.
@@ -10,7 +9,7 @@
   \item \textbf{Music4All-Onion không khớp hẳn mô tả và thiếu nhãn.} README của record ghi đúng số lượt nghe (252.984.396) nhưng để trống số bài có đặc trưng Essentia; thực tế là 109.180 bài, khác con số 109.269 của các bộ đặc trưng khác trong cùng record. Nhóm kiểm md5 hai file với Zenodo và ghi lại số thật. Dữ liệu còn có lượt nghe mang thời điểm 1970-01-01 (epoch 0 của Unix, tức thiếu thời điểm), phải lọc trước khi cắt phiên. Bộ này không có nhãn tông và năng lượng kiểu Spotify: tông được ước lượng từ HPCP 36 bin bằng hồ sơ Krumhansl \cite{krumhansl}, với gốc bin (bin 0 là nốt La) xác minh trong mã nguồn Essentia chứ không chọn theo số liệu; độ mạnh tông tự tính tương quan 0,705 với độ mạnh tông của chính Essentia. Năng lượng được thay bằng energy thay thế (hạng phần trăm độ to). Vì là ước lượng, đặc trưng last.fm chỉ dùng để so sánh mức mượt giữa hai bộ, không trộn vào danh mục gợi ý.
 \end{itemize}
 
-\subsection{Mô hình và đánh giá (B)}
+\subsection{Mô hình và đánh giá}
 \begin{itemize}
   \item \textbf{RecBole không chạy trên Kaggle.} Spec ban đầu chọn RecBole cho SASRec, nhưng RecBole 1.2.1 cần một phiên bản \texttt{ray} không có cho Python 3.13 (môi trường Kaggle hiện tại) và còn lỗi với NumPy 2 và PyTorch $\ge$ 2.6. Nhóm chuyển phần mạng của SASRec.pytorch (Apache-2.0) vào repo, ghi nguồn và mọi thay đổi trong \texttt{NOTICE.md} (ADR 0002). Đằng nào cũng phải tự viết bước xuất 100 ứng viên theo cách chia seed của nhóm, nên bỏ RecBole không mất nhiều.
   \item \textbf{SASRec lần đầu kém hẳn các mô hình khác} (NDCG@10 val 0,0483). Có hai nguyên nhân. Thứ nhất, dừng sớm với patience 3 dừng ở epoch 28 khi NDCG trên mẫu val vẫn đang tăng. Thứ hai, bản gốc đệm trái, đặt 5 bài seed sau 45 ô đệm, một ngữ cảnh mô hình gần như không gặp lúc học, vì playlist MPD thường dài hơn 50 bài. Nhóm chuyển sang đệm phải (seed ở vị trí 1--5, giống các cửa sổ lúc học) và tăng patience lên 10: NDCG@10 val lên 0,0809 (+67\%).
@@ -20,7 +19,7 @@
   \item \textbf{Dữ liệu last.fm lớn} (253 triệu lượt nghe). Lọc bài bằng \texttt{np.isin} trên chuỗi mất khoảng 90 giây mỗi lần, nên nhóm đổi sang \texttt{pandas.Index.isin}. Để so sánh công bằng và vừa RAM, khi học điểm mix trên last.fm chỉ lấy mẫu phiên train cho số cặp bằng MPD.
 \end{itemize}
 
-\subsection{Demo và tích hợp (C)}
+\subsection{Demo và tích hợp}
 \begin{itemize}
   \item \textbf{NDCG giảm khi xếp lại theo điểm mix.} Đây không phải lỗi: playlist thật không được xếp theo kiểu DJ (mục~\ref{sec:rule-vs-learned}), nên đẩy bài mượt lên sẽ đẩy bài đích xuống. Nhóm biến nó thành một quyết định đo được: chọn $\alpha$ theo ngưỡng NDCG giảm không quá 10\% trên val, báo đường đánh đổi đầy đủ, và cho người xem tự kéo $\alpha$ trong app.
   \item \textbf{App không được cần PyTorch} (spec §5). Mô hình gu trong app là ALS, tính lại vector phiên bằng numpy; điểm mix học được huấn luyện bằng PyTorch nhưng trọng số hai mạng nhỏ được xuất ra file numpy (\texttt{mix\_learned.npz}) và chạy lại bằng phép nhân ma trận. Test tự động kiểm tra app chạy mà không nạp \texttt{torch}.

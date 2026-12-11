@@ -1,6 +1,5 @@
 % Mục 2 theo L0: Chi tiết phương pháp (spec §13). Phụ trách: A (2.1--2.3), B (2.4, 2.6, 2.7), C (2.5).
 \section{Chi tiết phương pháp}
-\phutrach{A (2.1--2.3: hai tầng, dữ liệu, điểm mix) · B (2.4, 2.6, 2.7: mô hình gu, đánh giá, kết quả) · C (2.5: xếp lại)}
 
 \subsection{Tổng quan hệ hai tầng}\label{sec:overview}
 Hình~\ref{fig:overview} là luồng gợi ý cho một phiên. Tầng 1 chỉ biết gu: một mô hình học từ hành vi playlist chọn ra 100 ứng viên kèm điểm gu, bỏ mọi bài đã có trong phiên. Tầng 2 chỉ biết âm thanh: với bài đang phát $a$ (bài cuối phiên) và mỗi ứng viên $b$, một hàm điểm mix chấm xem $a$ nối sang $b$ mượt đến đâu, trong thang 0--1. Bước xếp lại (mục~\ref{sec:rerank}) chuẩn hóa điểm gu về 0--1 thành gu\_norm rồi tính
@@ -43,7 +42,9 @@ Tách hai tầng có ba lợi ích. Mô hình gu chỉ phải chấm cả danh m
 
 \paragraph{Độ phủ.} Trên mẫu 100 slice ngẫu nhiên (100.000 playlist, 6.624.113 lượt, 686.633 bài, \texttt{random\_seed} 42), 99,98\% bài và 100\% lượt có trong bộ đặc trưng. Bài \emph{dùng được} phải có tempo $> 0$, tông xác định (\texttt{key} 0--11), \texttt{mode} là 0 hoặc 1 và năng lượng trong 0--1: chiếm 99,89\% bài và 99,97\% lượt. Ghép đặc trưng vì vậy không phải điểm nghẽn.
 
-\paragraph{Đặc trưng một bài.} BPM lấy thẳng từ tempo; tông và mode được đổi sang mã Camelot (1A--12B, ví dụ Đô trưởng là 8B, La thứ là 8A), trong đó số là vị trí trên vòng quãng năm, chữ A là thứ, B là trưởng; năng lượng (energy của Spotify) giữ nguyên trong 0--1.
+\paragraph{Đặc trưng một bài.} BPM lấy thẳng từ tempo; tông và mode được đổi sang mã Camelot (1A--12B, ví dụ Đô trưởng là 8B, La thứ là 8A), trong đó số là vị trí trên vòng quãng năm, chữ A là thứ, B là trưởng; năng lượng (energy của Spotify) giữ nguyên trong 0--1 (Hình~\ref{fig:features}). BPM trải rộng (80\% số bài nằm trong 84--162 BPM), nên chỉ 17,7\% cặp bài ngẫu nhiên lệch nhịp không quá 6\% kể cả khi xét nhịp gấp đôi và một nửa; cộng thêm điều kiện tông tương thích, chỉ khoảng 3,4\% cặp ngẫu nhiên là mix được (mục~\ref{sec:rule-vs-learned}). Tiêu chí của DJ vì vậy rất chặt so với cách bài được trộn ngẫu nhiên.
+
+\hinh{img/fig_features.png}{Phân bố đặc trưng của 130.729 bài có vector (danh mục của app). Trái: BPM, trung vị 121. Giữa: mã Camelot, 66\% bài ở tông trưởng (B), phổ biến nhất là 8B, 9B, 10B (Đô, Son, Rê trưởng). Phải: năng lượng, trung vị 0,67.\label{fig:features}}{\#6}
 
 \paragraph{Lọc.} Từ 100 slice, bỏ bài không dùng được, rồi lặp hai quy tắc đến khi ổn định: bỏ bài có dưới 5 lượt, bỏ playlist còn dưới 10 bài (Bảng~\ref{tab:build}). Mỗi playlist còn lại là một \emph{phiên}.
 \begin{table}[htbp]\centering
@@ -203,6 +204,35 @@ Popularity và item-kNN liền kề tất định nên độ lệch chuẩn bằ
 \hinh{img/fig_tradeoff.png}{Trái: đường đánh đổi trên val khi quét $\alpha$ (\texttt{reports/grid.csv}), cho mix theo luật với $w$ đã chọn và mix học; điểm khoanh là cấu hình đã chọn, đường ngang là ngưỡng NDCG giảm 10\%. Phải: bảy cấu hình của Bảng~\ref{tab:main} trên test (trung bình $\pm$ độ lệch chuẩn).\label{fig:tradeoff}}{\#26}
 
 Hình~\ref{fig:tradeoff} đặt hai đường đánh đổi trên val cạnh các điểm test. Trên val, mức giảm NDCG của cấu hình luật đã chọn là 8,2\%, trong ngưỡng; trên test là 10,3\%, vượt ngưỡng 0,3 điểm phần trăm. Vì test chỉ chấm một lần, nhóm không chọn lại $\alpha$ trên test và báo cả hai con số. Đường đánh đổi của luật gãy ở khoảng $\alpha$ 0,3--0,6: dưới đó độ mượt tăng nhanh nhưng NDCG rơi mạnh (ở $\alpha = 0$ tỉ lệ cặp mix được đạt 90\% nhưng NDCG chỉ còn khoảng một phần tư).
+
+\paragraph{Một ví dụ.} Bảng~\ref{tab:example} đặt hai chuỗi 10 bài sinh tham lam từ cùng một phiên test (playlist 90694, đang phát \emph{Lazy Jane} của Jenny O., 77 BPM, tông 8B). Chỉ theo gu, chuỗi trôi sang tám bài liên tiếp của Tame Impala; nhịp nhảy 104 $\to$ 150 $\to$ 117 $\to$ 78 BPM và không cặp nào mix được. MixNext (ALS + điểm mix theo luật, $\alpha = 0{,}6$) vẫn ở cùng một dòng nhạc (The Velvet Underground, Nico, Bob Dylan, Neil Young, The Rolling Stones), nhưng 3 trong 10 cặp mix được, tông tương thích 60\% so với 20\%, lệch BPM trung bình 9,8\% so với 17,6\%. Vì $\alpha = 0{,}6$ vẫn nghiêng về gu, MixNext không làm mọi cặp đều mượt; muốn mượt hơn thì kéo $\alpha$ xuống và chấp nhận xa gu hơn.
+
+\begin{table}[htbp]\centering
+\caption{Hai chuỗi 10 bài từ cùng một phiên test (playlist 90694); \checkmark{} là cặp (bài trước, bài này) mix được: lệch BPM $\le 6\%$ và tông tương thích. Bài 0 là bài đang phát.}
+\label{tab:example}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{rlrlclrlc}
+\toprule
+& \multicolumn{4}{c}{Baseline: chỉ theo gu ($\alpha = 1$)} & \multicolumn{4}{c}{MixNext: luật, $\alpha = 0{,}6$} \\
+\cmidrule(lr){2-5}\cmidrule(lr){6-9}
+\# & Bài · nghệ sĩ & BPM & Tông & & Bài · nghệ sĩ & BPM & Tông & \\
+\midrule
+0 & Lazy Jane · Jenny O. & 77 & 8B & & Lazy Jane · Jenny O. & 77 & 8B & \\
+1 & Baby · Ariel Pink & 93 & 10B & & Oh! Sweet Nuthin' · The Velvet Underground & 76 & 7B & \checkmark \\
+2 & So Good At Being in Trouble · Unknown Mortal Orchestra & 104 & 8B & & Pale Blue Eyes · The Velvet Underground & 83 & 7B & \\
+3 & Feels Like We Only Go Backwards · Tame Impala & 150 & 7A & & These Days · Nico & 93 & 7B & \\
+4 & The Less I Know The Better · Tame Impala & 117 & 12A & & Sunday Morning · The Velvet Underground & 106 & 3A & \\
+5 & Let It Happen · Tame Impala & 125 & 12A & & Don't Think Twice, It's All Right · Bob Dylan & 111 & 12B & \\
+6 & Eventually · Tame Impala & 78 & 8A & & Girl from the North Country · Bob Dylan & 119 & 9B & \\
+7 & 'Cause I'm A Man · Tame Impala & 145 & 11B & & Harvest Moon · Neil Young & 113 & 10B & \checkmark \\
+8 & New Person, Same Old Mistakes · Tame Impala & 152 & 4B & & Heart of Gold · Neil Young & 172 & 9A & \\
+9 & Yes I'm Changing · Tame Impala & 180 & 8B & & Old Man · Neil Young & 141 & 9A & \\
+10 & The Moment · Tame Impala & 119 & 9B & & Wild Horses · The Rolling Stones & 139 & 9B & \checkmark \\
+\midrule
+\multicolumn{5}{l}{Cặp mix được 0\% · tông tương thích 20\% · lệch BPM 17,6\%} & \multicolumn{4}{l}{Cặp mix được 30\% · tông tương thích 60\% · lệch BPM 9,8\%} \\
+\bottomrule
+\end{tabular}}
+\end{table}
 
 \paragraph{Ablation.} Giữ ALS và $\alpha = 0{,}6$, bỏ lần lượt từng thành phần của điểm mix theo luật rồi chuẩn hóa lại các trọng số còn lại cho tổng bằng 1 (Bảng~\ref{tab:ablation}).
 \begin{table}[htbp]\centering
